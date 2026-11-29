@@ -78,10 +78,8 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
           <Btn kind="ghost" label={tr("st.pdf")} onPress={() => run(() => sharePdf(statementHtml(stmt)), tr("st.pdfDone"))} />
         </Row>
         {note ? <Text style={{ fontSize: FONT.small, color: t.muted }}>{note}</Text> : null}
-        <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("st.hint")}</Text>
 
         <Section title={tr("ln.title")}>
-          <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("ln.note")}</Text>
           <Text style={{ fontSize: FONT.small, color: t.fg, fontWeight: "600" }}>{tr("ln.valid")}</Text>
           <Row>{[7, 30, 90].map((n) => <Chip key={n} label={tr("ln.days", { n })} on={days === n} onPress={() => setDays(n)} />)}</Row>
           <Row wrap={false}><Btn label={tr("ln.create")} onPress={makeLink} /></Row>

@@ -146,9 +146,9 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
   const body = { padding: 16, gap: 18 } as const;
 
   const tile = (icon: string, title: string, sub: string, onPress: () => void, off?: boolean) => (
-    <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={title} style={{ flexDirection: "row", gap: 14, alignItems: "center", padding: 16, borderRadius: 16, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface, opacity: off ? 0.5 : 1, minHeight: 78 }}>
+    <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={title} style={{ flexDirection: "row", gap: 14, alignItems: "center", padding: 16, borderRadius: 16, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface, opacity: off ? 0.5 : 1, minHeight: 66 }}>
       <Text style={{ fontSize: 30 }}>{icon}</Text>
-      <View style={{ flex: 1 }}><Text style={{ fontSize: FONT.body + 1, fontWeight: "800", color: t.ink }}>{title}</Text><Text style={{ fontSize: FONT.small, color: t.muted }}>{sub}</Text></View>
+      <View style={{ flex: 1 }}><Text style={{ fontSize: FONT.body + 1, fontWeight: "800", color: t.ink }}>{title}</Text>{sub ? <Text style={{ fontSize: FONT.small, color: t.muted }}>{sub}</Text> : null}</View>
       <Text style={{ fontSize: 22, color: t.muted }}>›</Text>
     </Pressable>
   );
@@ -156,10 +156,9 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
   if (step === "hub") return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>{head}
       <ScrollView contentContainerStyle={body}>
-        <Text style={{ fontSize: FONT.body, color: t.muted }}>{tr("im2.hubSub")}</Text>
-        {tile("➕", tr("im2.attach"), tr("im2.attachSub"), () => setAttachOpen("new"))}
-        {tile("💰", tr("im2.mOpening"), tr("im2.mOpeningSub"), () => goMethod("opening"))}
-        {tile("✨", tr("im2.mScan"), tr("im2.mScanSub"), () => goMethod("scan"), !SCAN_ON)}
+        {tile("➕", tr("im2.attach"), "", () => setAttachOpen("new"))}
+        {tile("💰", tr("im2.mOpening"), "", () => goMethod("opening"))}
+        {tile("✨", tr("im2.mScan"), "", () => goMethod("scan"), !SCAN_ON)}
       </ScrollView>
       {sheet}
     </View>
@@ -169,7 +168,6 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
     <View style={{ flex: 1, backgroundColor: t.bg }}>{head}
       <ScrollView contentContainerStyle={body} keyboardShouldPersistTaps="handled">
         <Text style={{ fontFamily: HEAD, fontSize: FONT.title - 2, color: t.ink }}>{tr("im2.openTitle")}</Text>
-        <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("im2.openSub")}</Text>
         {parties.map((p) => <Field key={p.id} label={p.name} nativeID={`ob-${p.id}`} keyboardType="decimal-pad" value={openVals[p.id] ?? ""} onChangeText={(v) => setOpenVals({ ...openVals, [p.id]: v })} placeholder="0" />)}
         {info ? <Text style={{ fontSize: FONT.body, color: t.paid, fontWeight: "700" }}>{info}</Text> : null}
         {err ? <Text style={{ color: t.due }}>{err}</Text> : null}
@@ -200,12 +198,10 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
         {method === "scan" ? (
           <Section title={tr("im.how")}>
             <Row wrap={false}><Btn label={busy ? tr("im.scanning") : tr("im.scan")} disabled={!SCAN_ON || busy} onPress={scan} /></Row>
-            {!SCAN_ON && <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("im.scanOff")}</Text>}
             {busy && <ActivityIndicator />}
           </Section>
         ) : (
           <>
-            <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("im2.sheetHint")}</Text>
             {Platform.OS === "web" ? <Row wrap={false}><Btn label={tr("im2.chooseFile")} onPress={pickCsv} /></Row> : null}
             <Row wrap={false}><Btn kind="ghost" label={tr("im2.template")} onPress={async () => { await shareText(IMPORT_TEMPLATE); }} /></Row>
             <Section title={tr("im2.pasteTable")}>
@@ -270,7 +266,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
         <View style={{ padding: 12, gap: 6, borderRadius: 12, borderWidth: 2, borderColor: rec.ok ? t.paid : t.due, backgroundColor: t.surface }}>
           <Text style={{ fontSize: FONT.body, fontWeight: "700", color: rec.ok ? t.paid : t.due }}>{rec.ok ? tr("im.allMatch") : tr("im.mismatch")}</Text>
           {rec.checks.filter((c) => !c.ok).map((c, i) => <Text key={i} style={{ fontSize: FONT.small, color: t.due }}>{c.label === "total" ? tr("im.totalCheck", { w: formatINR(c.written), c: formatINR(c.computed) }) : tr("im.balanceCheck", { n: (c.afterRow ?? 0) + 1, w: formatINR(c.written), c: formatINR(c.computed) })}</Text>)}
-          <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("im.opening", { v: rupee(rec.opening) })} · {newParty ? tr("im.openingNew") : tr("im.openingExisting")}</Text>
+          <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("im.opening", { v: rupee(rec.opening) })}</Text>
         </View>
 
         {page!.rows.map((r, i) => {

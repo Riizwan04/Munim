@@ -35,7 +35,6 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
   const [ask, setAsk] = useState<Exclude<Page, null> | "main" | "exit" | null>(null);
-  const [how, setHow] = useState(false);
   const [diagNote, setDiagNote] = useState("");
   const online = useReachable();
   const { pending, failed } = useOutbox();
@@ -114,13 +113,10 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: FONT.body, color: t.fg, fontWeight: "600" }}>{tr("s2.hands")}</Text>
-            <Text style={{ fontSize: FONT.small - 1, color: t.muted }}>{tr("hf.short")}</Text>
           </View>
           <Switch value={handsFree} onValueChange={onHandsFree} accessibilityLabel={tr("s2.hands")} trackColor={{ true: t.paid, false: t.line }} />
         </View>
       </Group>
-      <Pressable onPress={() => setHow(!how)} accessibilityRole="button"><Text style={{ fontSize: FONT.small, color: t.accent, fontWeight: "700" }}>ⓘ {tr("s2.how")}</Text></Pressable>
-      {how ? <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("hf.note")}</Text> : null}
     </>);
   } else if (page === "language") {
     body = (<Group>{LANGS.map((l, i) => <Tick key={l.k} label={l.label} on={ui === l.k} onPress={() => setUi(l.k)} last={i === LANGS.length - 1} />)}</Group>);
@@ -133,7 +129,6 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
   } else {
     body = (<>
       <Text style={{ fontSize: FONT.body, color: t.fg, fontWeight: "700" }}>{tr("diag.version", { v: version })}</Text>
-      {Platform.OS === "web" ? <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("diag.install")}</Text> : null}
       <Label>{tr("diag.recent")}</Label>
       {recent(8).length === 0 ? <Text style={{ fontSize: FONT.small, color: t.paid }}>{tr("diag.none")}</Text> : recent(8).map((l, i) => <Text key={i} style={{ fontSize: 12, color: t.due }}>{l}</Text>)}
       <Btn kind="ghost" label={tr("s2.report")} onPress={async () => { await shareText(report({ version, ui, asst, online, pending, failed })); setDiagNote(tr("diag.shared")); }} />

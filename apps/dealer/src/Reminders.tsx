@@ -49,7 +49,6 @@ export function Reminders({ businessId, business, parties, only, onClose }: {
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <View style={{ padding: 16, gap: 6, borderBottomWidth: 2, borderColor: t.ink }}>
         <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{tr("rem.title")}</Text>
-        <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("rem.sub")}</Text>
       </View>
       <View style={{ flexDirection: "row", gap: 8, padding: 10, flexWrap: "wrap", alignItems: "center" }}>
         <Chip label={tr("rem.oldest")} on={sort === "overdue"} onPress={() => setSort("overdue")} />

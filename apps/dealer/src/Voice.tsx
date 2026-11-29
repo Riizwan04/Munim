@@ -14,7 +14,6 @@ import { Btn, Row } from "./ui";
 export function Voice({ onResolved, onCancel }: { onResolved: (entries: ResolvedEntry[], transcript: string) => void; onCancel: () => void }) {
   const t = useTheme();
   const { tr, ta } = useI18n();
-  const EXAMPLES = [ta("voice.ex1"), ta("voice.ex2"), ta("voice.ex3")];
   const [text, setText] = useState("");
   const [ctx, setCtx] = useState<Awaited<ReturnType<typeof loadUnderstandContext>> | null>(null);
   const [err, setErr] = useState("");
@@ -37,18 +36,10 @@ export function Voice({ onResolved, onCancel }: { onResolved: (entries: Resolved
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16 , paddingBottom: 96 }} keyboardShouldPersistTaps="handled">
-        <Text style={{ fontSize: FONT.body, color: t.muted }}>{ta("voice.intro")}</Text>
         <TextInput nativeID="utterance" multiline value={text} onChangeText={(v) => { setText(v); setErr(""); }} placeholder={ta("voice.placeholder")}
           placeholderTextColor={t.muted} style={{ minHeight: 120, textAlignVertical: "top", borderWidth: 2, borderColor: t.line, backgroundColor: t.surface, color: t.fg, borderRadius: 12, padding: 14, fontSize: FONT.body + 2 }} />
         {err ? <Text style={{ color: t.due, fontSize: FONT.body }}>{err}</Text> : null}
         {!ctx && !err ? <ActivityIndicator /> : <Row wrap={false}><Btn label={ta("voice.go")} disabled={!ctx || !text.trim()} onPress={go} /></Row>}
-        <Text style={{ fontSize: FONT.small, color: t.muted, fontWeight: "700", textTransform: "uppercase" }}>{ta("voice.examples")}</Text>
-        {EXAMPLES.map((e) => (
-          <Pressable key={e} onPress={() => setText(e)} accessibilityRole="button" style={{ padding: 12, borderRadius: 10, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface }}>
-            <Text style={{ fontSize: FONT.body, color: t.fg }}>{e}</Text>
-          </Pressable>
-        ))}
-        <Text style={{ fontSize: FONT.small, color: t.muted }}>{ta("voice.hint")}</Text>
       </ScrollView>
     </View>
   );

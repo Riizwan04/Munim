@@ -28,9 +28,6 @@ export function AssistantSetup({ businessId, onDone }: { businessId: string; onD
     <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 22, gap: 18 }} keyboardShouldPersistTaps="handled">
       <View style={{ alignItems: "center", gap: 8 }}><Logo size={72} /></View>
       <Text style={{ fontFamily: HEAD, fontSize: 28, color: t.ink, textAlign: "center" }}>Name your assistant</Text>
-      <Text style={{ fontSize: FONT.body, color: t.muted, textAlign: "center" }}>
-        Your assistant answers questions about your books and prepares entries by voice. Give it a name you like. You can change it, and the language, any time in Settings.
-      </Text>
       <Field label="Assistant name" nativeID="asst-name" value={name} onChangeText={(v) => setName(v.slice(0, 20))} />
       <Row>{SUGGESTIONS.map((s) => <Chip key={s} label={s} on={name === s} onPress={() => setName(s)} />)}</Row>
       <Section title="Language it speaks">

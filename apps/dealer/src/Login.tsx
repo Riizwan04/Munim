@@ -36,7 +36,6 @@ export function Login() {
   return (
     <View style={{ flex: 1, justifyContent: "center", gap: 14, padding: 24, backgroundColor: t.bg }}>
       <LogoWord />
-      <Text style={{ fontSize: FONT.body, color: t.muted }}>{tr("login.tagline")}</Text>
       <TextInput nativeID="email" style={input} placeholder={tr("login.email")} placeholderTextColor={t.muted} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
       <TextInput nativeID="password" style={input} placeholder={tr("login.password")} placeholderTextColor={t.muted} secureTextEntry value={password} onChangeText={setPassword} />
       {mode === "signup" ? <Text style={{ color: t.muted, fontSize: FONT.small }}>{tr("login.pwHint")}</Text> : null}

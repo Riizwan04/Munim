@@ -24,7 +24,6 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   return (
     <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 20, gap: 20 }} keyboardShouldPersistTaps="handled">
       <Text style={{ fontSize: 30, fontWeight: "700", color: t.ink }}>{tr("ob.title")}</Text>
-      <Text style={{ fontSize: FONT.body, color: t.muted }}>{tr("ob.sub")}</Text>
       <Field label={tr("ob.name")} nativeID="biz-name" value={name} onChangeText={setName} />
       <Field label={tr("ob.phone")} nativeID="biz-phone" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
       <Section title={tr("ob.what")}>
