@@ -26,3 +26,5 @@ export * from "./assistant";
 export * from "./ask";
 export * from "./importTable";
 export * from "./dailyBook";
+export * from "./rickshaw";
+export * from "./truck";

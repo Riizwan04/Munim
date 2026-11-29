@@ -352,3 +352,69 @@ export async function loadBookContext(): Promise<{ materials: MaterialRef[]; sit
   if (s.error) throw s.error;
   return { materials, sites: (s.data ?? []).map((x: any) => ({ id: x.id, name: x.name, partyId: x.party_id })) };
 }
+
+// ───────── rickshaw drivers ─────────
+import * as Crypto from "expo-crypto";
+import { driverOwed, type RickshawPayment, type RickshawTrip, type PaymentMode } from "@munim/ledger-core";
+import { queuedRows, saveRows } from "./offline/rowQueue";
+
+export interface DriverTrip extends RickshawTrip { partyId?: string | null }
+export interface DriverRow { id: string; name: string; phone: string; opening: number; trips: DriverTrip[]; payments: RickshawPayment[]; owed: number }
+const drv = (r: any) => ({ id: r.id, name: r.name, phone: r.phone ?? "", opening: Number(r.opening_balance) });
+const tripOf = (r: any): DriverTrip => ({ id: r.id, date: r.trip_date, customer: r.customer_name ?? undefined, partyId: r.party_id, trips: Number(r.trips), fare: Number(r.fare), status: r.status });
+const payOf = (r: any): RickshawPayment & { mode: string } => ({ id: r.id, date: r.pay_date, amount: Number(r.amount), mode: r.payment_mode, status: r.status });
+
+/** Every driver with trips, payments and what you owe him. Rows still waiting on this phone count straight away. */
+export async function loadDrivers(): Promise<DriverRow[]> {
+  const raw = await withCache("drivers", async () => {
+    const [d, t, p] = await Promise.all([
+      supabase.from("rickshaw_drivers").select("id,name,phone,opening_balance").order("name"),
+      supabase.from("rickshaw_trips").select("id,driver_id,trip_date,party_id,customer_name,trips,fare,status").order("trip_date"),
+      supabase.from("rickshaw_payments").select("id,driver_id,pay_date,amount,payment_mode,status").order("pay_date"),
+    ]);
+    for (const r of [d, t, p]) if (r.error) throw r.error;
+    return { d: d.data ?? [], t: t.data ?? [], p: p.data ?? [] };
+  });
+  const byId = <T extends { id: string }>(a: T[], q: T[]) => [...a.filter((x) => !q.some((y) => y.id === x.id)), ...q]; // a queued row replaces the saved copy
+  const d = byId(raw.d as any[], queuedRows("rickshaw_drivers") as any[]);
+  const t = byId(raw.t as any[], queuedRows("rickshaw_trips") as any[]);
+  const p = byId(raw.p as any[], queuedRows("rickshaw_payments") as any[]);
+  return d.map((x) => {
+    const base = drv(x);
+    const trips = t.filter((r) => r.driver_id === x.id).map(tripOf).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const payments = p.filter((r) => r.driver_id === x.id).map(payOf).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    return { ...base, trips, payments, owed: driverOwed(base.opening, trips, payments) };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+export const createDriver = async (businessId: string, name: string, phone: string, openingPaise: number) => {
+  const id = Crypto.randomUUID();
+  await saveRows("rickshaw_drivers", [{ id, business_id: businessId, name: romanizeName(name), phone: phone || null, opening_balance: openingPaise }]);
+  return id;
+};
+export const saveDriverTrips = (businessId: string, driverId: string, rows: { date: string; partyId?: string; customer?: string; trips: number; fare: number }[]) =>
+  saveRows("rickshaw_trips", rows.map((r) => ({ id: Crypto.randomUUID(), business_id: businessId, driver_id: driverId, trip_date: r.date, party_id: r.partyId ?? null, customer_name: r.customer?.trim() || null, trips: r.trips, fare: r.fare, status: "active" })));
+export const saveDriverPayment = (businessId: string, driverId: string, v: { date: string; amount: number; mode: PaymentMode }) =>
+  saveRows("rickshaw_payments", [{ id: Crypto.randomUUID(), business_id: businessId, driver_id: driverId, pay_date: v.date, amount: v.amount, payment_mode: v.mode, status: "active" }]);
+/** Fixing or cancelling a row needs the internet (the same rule as editing an entry). */
+export const updateDriverTrip = async (id: string, v: { date: string; customer?: string; trips: number; fare: number }) => { must(await supabase.from("rickshaw_trips").update({ trip_date: v.date, customer_name: v.customer?.trim() || null, trips: v.trips, fare: v.fare }).eq("id", id).select("id")); };
+export const cancelDriverTrip = async (id: string) => { must(await supabase.from("rickshaw_trips").update({ status: "cancelled" }).eq("id", id).select("id")); };
+export const cancelDriverPayment = async (id: string) => { must(await supabase.from("rickshaw_payments").update({ status: "cancelled" }).eq("id", id).select("id")); };
+
+// ───────── own truck ─────────
+import { type TruckTrip } from "@munim/ledger-core";
+const truckOf = (r: any): TruckTrip => ({ id: r.id, date: r.trip_date, plant: r.plant ?? undefined, cementType: r.cement_type ?? undefined, quantity: Number(r.quantity), unit: r.unit, dropPoint: r.drop_point ?? undefined, dropTo: r.drop_to ?? undefined, diesel: Number(r.cost_diesel), driver: Number(r.cost_driver), toll: Number(r.cost_toll), other: Number(r.cost_other), status: r.status });
+/** The truck's trips, oldest first. Trips still waiting on this phone show straight away. */
+export async function loadTruckTrips(): Promise<TruckTrip[]> {
+  const raw = await withCache("truck", async () => {
+    const r = await supabase.from("truck_trips").select("id,trip_date,plant,cement_type,quantity,unit,drop_point,drop_to,cost_diesel,cost_driver,cost_toll,cost_other,status").order("trip_date");
+    if (r.error) throw r.error;
+    return r.data ?? [];
+  });
+  const q = queuedRows("truck_trips") as any[];
+  return [...(raw as any[]).filter((x) => !q.some((y) => y.id === x.id)), ...q].map(truckOf).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+export type TruckInput = Omit<TruckTrip, "id" | "status">;
+const truckRow = (businessId: string, id: string, v: TruckInput) => ({ id, business_id: businessId, trip_date: v.date, plant: v.plant?.trim() || null, cement_type: v.cementType?.trim() || null, quantity: v.quantity, unit: v.unit, drop_point: v.dropPoint?.trim() || null, drop_to: v.dropTo?.trim() || null, cost_diesel: v.diesel, cost_driver: v.driver, cost_toll: v.toll, cost_other: v.other, status: "active" });
+export const saveTruckTrips = (businessId: string, rows: TruckInput[]) => saveRows("truck_trips", rows.map((v) => truckRow(businessId, Crypto.randomUUID(), v)));
+export const updateTruckTrip = async (id: string, v: TruckInput) => { const { id: _i, business_id: _b, status: _s, ...patch } = truckRow("", id, v); must(await supabase.from("truck_trips").update(patch).eq("id", id).select("id")); };
+export const cancelTruckTrip = async (id: string) => { must(await supabase.from("truck_trips").update({ status: "cancelled" }).eq("id", id).select("id")); };

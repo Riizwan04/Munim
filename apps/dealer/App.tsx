@@ -20,6 +20,8 @@ import { Settings } from "./src/Settings";
 import { Reports } from "./src/Reports";
 import { Import } from "./src/Import";
 import { DailyBook } from "./src/DailyBook";
+import { Rickshaws } from "./src/Rickshaws";
+import { TruckLog } from "./src/TruckLog";
 import { PublicStatement } from "./src/PublicStatement";
 import { tokenFromHash } from "@munim/ledger-core";
 import { SyncBanner } from "./src/SyncBanner";
@@ -57,6 +59,8 @@ type Screen =
   | { name: "reports" }
   | { name: "import"; party?: PartyRow }
   | { name: "dailyBook" }
+  | { name: "rickshaws" }
+  | { name: "truck" }
   | { name: "addParty"; kind: PartyKind }
   | { name: "bulkParties"; kind: PartyKind }
   | { name: "sync" }
@@ -133,7 +137,9 @@ function AppInner() {
   else if (screen.name === "sync" && data) body = <SyncIssues parties={data.parties} onBack={() => setScreen({ name: "parties" })} />;
   else if (screen.name === "import" && data) body = <Import onDailyBook={() => setScreen({ name: "dailyBook" })} businessId={data.businessId} parties={data.parties} initialParty={screen.party ? fresh(screen.party) : undefined} onClose={() => setScreen(screen.party ? { name: "ledger", party: screen.party } : { name: "reports" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
   else if (screen.name === "dailyBook" && data) body = <DailyBook businessId={data.businessId} parties={data.parties} onClose={() => setScreen({ name: "parties" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
-  else if (screen.name === "reports") body = <Reports key={rev} onImport={() => setScreen({ name: "import" })} />;
+  else if (screen.name === "rickshaws" && data) body = <Rickshaws businessId={data.businessId} parties={data.parties} onClose={() => setScreen({ name: "parties" })} />;
+  else if (screen.name === "truck" && data) body = <TruckLog businessId={data.businessId} business={data.business} parties={data.parties} onClose={() => setScreen({ name: "parties" })} />;
+  else if (screen.name === "reports") body = <Reports key={rev} onImport={() => setScreen({ name: "import" })} onGo={(k) => setScreen(k === "book" ? { name: "dailyBook" } : k === "truck" ? { name: "truck" } : { name: "rickshaws" })} />;
   else if (screen.name === "settings") body = <Settings onBack={() => setScreen({ name: "parties" })} businessId={data?.businessId ?? ""} tagline={data?.tagline ?? ""} business={data?.business ?? ""} assistantName={data?.assistantName ?? ""} onSaved={refresh} handsFree={handsFree} onHandsFree={changeHandsFree} />;
   else if (screen.name === "statement")
     body = <Statement party={fresh(screen.party)!} onBack={() => setScreen({ name: "ledger", party: screen.party })} />;
@@ -186,10 +192,10 @@ function AppInner() {
   const screenParty = (screen as { party?: PartyRow }).party;
   useEffect(() => { if (screenParty?.kind) setHomeKind(screenParty.kind); }, [screenParty?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const navActive: NavKey | null = inPane ? (homeKind === "supplier" ? "suppliers" : "customers")
-    : screen.name === "dailyBook" ? "book" : screen.name === "items" ? "items" : screen.name === "reports" ? "reports" : screen.name === "reminders" ? "reminders" : screen.name === "settings" ? "settings" : null;
+    : screen.name === "dailyBook" ? "book" : screen.name === "rickshaws" ? "rickshaws" : screen.name === "truck" ? "truck" : screen.name === "items" ? "items" : screen.name === "reports" ? "reports" : screen.name === "reminders" ? "reminders" : screen.name === "settings" ? "settings" : null;
   const goNav = (k: NavKey) => {
     if (k === "customers" || k === "suppliers") { setHomeKind(k === "suppliers" ? "supplier" : "customer"); setScreen({ name: "parties" }); }
-    else setScreen(k === "book" ? { name: "dailyBook" } : k === "items" ? { name: "items" } : k === "reports" ? { name: "reports" } : k === "reminders" ? { name: "reminders" } : { name: "settings" });
+    else setScreen(k === "book" ? { name: "dailyBook" } : k === "rickshaws" ? { name: "rickshaws" } : k === "truck" ? { name: "truck" } : k === "items" ? { name: "items" } : k === "reports" ? { name: "reports" } : k === "reminders" ? { name: "reminders" } : { name: "settings" });
   };
   const listPane = shellOn ? (
     <View style={{ width: LIST_W, backgroundColor: t.bg, borderRightWidth: 1, borderColor: t.rule }} testID="list-pane">

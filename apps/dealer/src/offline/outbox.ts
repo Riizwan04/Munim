@@ -10,6 +10,7 @@ import {
 } from "@munim/ledger-core";
 import { supabase } from "../supabase";
 import { onRegained, startNetWatch } from "./net";
+import { flushRows, startRowQueue, stopRowQueue } from "./rowQueue";
 
 /**
  * The outbox: new entries are written to the phone first, then uploaded one by one, oldest first. Anything that cannot be
@@ -35,6 +36,7 @@ export const useOutbox = () => useSyncExternalStore((f) => { subs.add(f); return
 let wired = false;
 export async function startOutbox(userId: string) {
   user = userId;
+  void startRowQueue(userId);
   items = parseQueue(await AsyncStorage.getItem(KEY(userId)).catch(() => null));
   emit();
   if (!wired) {
@@ -45,7 +47,7 @@ export async function startOutbox(userId: string) {
   }
   void syncNow();
 }
-export function stopOutbox() { user = null; items = []; clearTimeout(timer); emit(); }
+export function stopOutbox() { stopRowQueue(); user = null; items = []; clearTimeout(timer); emit(); }
 
 /** Saves the entry on the phone straight away (so a crash or a dead signal cannot lose it). Upload is a separate step. */
 export async function enqueueEntry(payload: EntryPayload): Promise<OutboxItem> {
@@ -82,6 +84,7 @@ async function run() {
     await persist(); emit();
   }
   isSyncing = false; emit();
+  void flushRows();
   if (retryIn !== null && user) timer = setTimeout(() => void syncNow(), retryIn);
   if (sent > 0) syncedCbs.forEach((f) => f());
 }
