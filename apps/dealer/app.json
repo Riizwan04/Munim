@@ -14,7 +14,7 @@
       "package": "app.munim.dealer",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#1b2a6b"
+        "backgroundColor": "#0f1c33"
       },
       "versionCode": 1
     },
@@ -23,8 +23,8 @@
       "output": "single",
       "name": "Munim",
       "shortName": "Munim",
-      "themeColor": "#1b2a6b",
-      "backgroundColor": "#f3ecdc",
+      "themeColor": "#0f1c33",
+      "backgroundColor": "#f3f5f9",
       "description": "Voice-first ledger for small businesses",
       "favicon": "./assets/favicon.png"
     },
@@ -32,7 +32,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#1b2a6b"
+      "backgroundColor": "#0f1c33"
     },
     "plugins": [
       [

@@ -1,7 +1,9 @@
 import { AssistantSetup } from "./src/AssistantSetup";
 import { AddParty } from "./src/AddParty";
 import { BulkParties } from "./src/BulkParties";
-import { PhoneFrame } from "./src/PhoneFrame";
+import { Column, PhoneFrame } from "./src/PhoneFrame";
+import { Sidebar, type NavKey } from "./src/Sidebar";
+import { PANEL_W, LIST_W, useDesktop } from "./src/layout";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -34,7 +36,7 @@ import { useWakeWord } from "./src/voice/wake";
 import { FONT, HEAD, ThemeProvider, useThemeMode } from "./src/theme";
 import { BottomNav } from "./src/BottomNav";
 import { Logo } from "./src/Logo";
-import { useFonts, Baloo2_700Bold } from "@expo-google-fonts/baloo-2";
+import { useFonts, Inter_700Bold } from "@expo-google-fonts/inter";
 import type { AssistantAction, PartyKind, ResolvedEntry } from "@munim/ledger-core";
 import { PartyList } from "./src/PartyList";
 import { loadParties, type Overview, type PartyRow } from "./src/data";
@@ -67,6 +69,8 @@ function AppInner() {
   const t = useTheme();
   const { scheme } = useThemeMode();
   const { tr, asstChosen } = useI18n();
+  const desktop = useDesktop();
+  const [homeKind, setHomeKind] = useState<PartyKind>("customer");
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [screen, setScreen] = useState<Screen>({ name: "parties" });
   const [data, setData] = useState<Overview | null>(null);
@@ -153,7 +157,7 @@ function AppInner() {
       onDone={async (id) => { await refresh(); const p = (await loadParties()).parties.find((x) => x.id === id); setScreen(p ? { name: "ledger", party: p } : { name: "parties" }); }} />;
   else if (screen.name === "bulkParties" && data)
     body = <BulkParties businessId={data.businessId} kind={screen.kind} existing={data.parties.map((p) => p.name)} onCancel={async () => { await refresh(); setScreen({ name: "parties" }); }} onDone={refresh} />;
-  else body = <PartyList data={data} err={err} onRefresh={refresh} onOpen={(p) => setScreen({ name: "ledger", party: p })} onAdd={() => setScreen({ name: "add" })} onAddParty={(k) => setScreen({ name: "addParty", kind: k })} onBulk={(k) => setScreen({ name: "bulkParties", kind: k })} onReport={() => setScreen({ name: "reports" })} onSettings={() => setScreen({ name: "settings" })} />;
+  else body = <PartyList kind={homeKind} onKind={setHomeKind} data={data} err={err} onRefresh={refresh} onOpen={(p) => setScreen({ name: "ledger", party: p })} onAdd={() => setScreen({ name: "add" })} onAddParty={(k) => setScreen({ name: "addParty", kind: k })} onBulk={(k) => setScreen({ name: "bulkParties", kind: k })} onReport={() => setScreen({ name: "reports" })} onSettings={() => setScreen({ name: "settings" })} />;
 
   // ───── Munim, the assistant, available on every screen ─────
   const ready = !!(session && data?.businessId && data.assistantName && asstChosen !== false);
@@ -174,17 +178,59 @@ function AppInner() {
   }, [data]);
   const showNav = !!(session && data?.businessId && (screen.name === "parties" || screen.name === "items" || screen.name === "reports" || (screen.name === "reminders" && !screen.only)));
 
+  const inPane = ["parties", "ledger", "statement", "partyEdit", "add", "detail", "addParty", "bulkParties"].includes(screen.name);
+  const shellOn = desktop && ready && !!data;
+  const screenParty = (screen as { party?: PartyRow }).party;
+  useEffect(() => { if (screenParty?.kind) setHomeKind(screenParty.kind); }, [screenParty?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const navActive: NavKey | null = inPane ? (homeKind === "supplier" ? "suppliers" : "customers")
+    : screen.name === "items" ? "items" : screen.name === "reports" ? "reports" : screen.name === "reminders" ? "reminders" : screen.name === "settings" ? "settings" : null;
+  const goNav = (k: NavKey) => {
+    if (k === "customers" || k === "suppliers") { setHomeKind(k === "suppliers" ? "supplier" : "customer"); setScreen({ name: "parties" }); }
+    else setScreen(k === "items" ? { name: "items" } : k === "reports" ? { name: "reports" } : k === "reminders" ? { name: "reminders" } : { name: "settings" });
+  };
+  const listPane = shellOn ? (
+    <View style={{ width: LIST_W, backgroundColor: t.bg, borderRightWidth: 1, borderColor: t.rule }} testID="list-pane">
+      <PartyList compact kind={homeKind} onKind={setHomeKind} selectedId={screenParty?.id} data={data} err={err} onRefresh={refresh}
+        onOpen={(p) => setScreen({ name: "ledger", party: p })} onAdd={() => setScreen({ name: "add" })}
+        onAddParty={(k) => setScreen({ name: "addParty", kind: k })} onBulk={(k) => setScreen({ name: "bulkParties", kind: k })}
+        onReport={() => setScreen({ name: "reports" })} onSettings={() => setScreen({ name: "settings" })} />
+    </View>
+  ) : null;
+  const placeholder = (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, backgroundColor: t.line }} testID="detail-empty">
+      <Logo size={64} />
+      <Text style={{ fontSize: FONT.body, color: t.muted }}>{tr(homeKind === "supplier" ? "desk.noneSup" : "desk.none")}</Text>
+    </View>
+  );
+  const assistant = talk && ready && data ? (
+    <Talk key="assistant" businessId={data.businessId} assistantName={data.assistantName} initial={talk.initial} currentPartyId={currentPartyId}
+      onClose={async () => { setTalk(null); await refresh(); setRev((n) => n + 1); }}
+      onType={() => { setTalk(null); setScreen({ name: "voice" }); }}
+      onAction={act}
+      onPartyCreated={async (id) => { setTalk(null); await refresh(); const p = (await loadParties()).parties.find((x) => x.id === id); if (p) setScreen({ name: "ledger", party: p }); }}
+      onManual={(draft) => { setTalk(null); setQueue({ items: [draft as ResolvedEntry], i: 0, text: "" }); setScreen({ name: "add" }); }} />
+  ) : null;
+
   return (
     <SafeAreaProvider>
-      <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: session && data?.businessId && screen.name === "parties" ? t.hero : t.bg }}>
+      <SafeAreaView edges={["top", "left", "right", "bottom"]} style={{ flex: 1, backgroundColor: !shellOn && session && data?.businessId && screen.name === "parties" ? t.hero : t.bg }}>
         <StatusBar style={scheme === "dark" || (session && data?.businessId && screen.name === "parties") ? "light" : "dark"} />
         {session && data?.businessId && screen.name !== "sync" ? <SyncBanner onOpen={() => setScreen({ name: "sync" })} /> : null}
-        <View style={{ flex: 1, backgroundColor: t.bg }}>{body}</View>
-        {showNav ? (
+        {shellOn ? (
+          <View style={{ flex: 1, flexDirection: "row" }}>
+            <Sidebar business={data!.business} tagline={data!.tagline ?? ""} active={navActive} assistantName={data!.assistantName}
+              counts={{ customers: data!.parties.filter((p) => p.kind === "customer").length, suppliers: data!.parties.filter((p) => p.kind === "supplier").length }}
+              onNav={goNav} onTalk={() => setTalk({})} />
+            {inPane ? listPane : null}
+            <View style={{ flex: 1, backgroundColor: t.bg }}>{inPane && screen.name === "parties" ? placeholder : body}</View>
+            {assistant ? <View style={{ width: PANEL_W, borderLeftWidth: 1, borderColor: t.rule, backgroundColor: t.bg }} testID="assistant">{assistant}</View> : null}
+          </View>
+        ) : <View style={{ flex: 1, backgroundColor: t.bg }}>{body}</View>}
+        {showNav && !shellOn ? (
           <BottomNav active={screen.name} onTalk={() => setTalk({})}
             onGo={(k) => setScreen(k === "items" ? { name: "items" } : k === "reminders" ? { name: "reminders" } : k === "reports" ? { name: "reports" } : { name: "parties" })} />
         ) : null}
-        {ready && !talk && !showNav && screen.name !== "sync" && screen.name !== "settings" && screen.name !== "import" ? (
+        {ready && !talk && !showNav && !shellOn && screen.name !== "sync" && screen.name !== "settings" && screen.name !== "import" ? (
           <Pressable onPress={() => setTalk({})} accessibilityRole="button" accessibilityLabel={tr("talk.home")} testID="talk-fab"
             style={{ position: "absolute", right: 16, bottom: 20, width: 58, height: 58, borderRadius: 29, backgroundColor: t.saffron, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: t.bg, shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
             <Text style={{ fontSize: 26 }}>🎙</Text>
@@ -197,14 +243,9 @@ function AppInner() {
           </Pressable>
         ) : null}
         {wakeNote ? <Text style={{ position: "absolute", top: 8, alignSelf: "center", backgroundColor: t.warnBg, color: t.fg, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, fontSize: 13 }} onPress={() => setWakeNote("")}>{tr(wakeNote === "idle" ? "hf.idleOff" : "hf.cannot")}</Text> : null}
-        {talk && ready && data ? (
+        {talk && ready && data && !shellOn ? (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: t.bg, zIndex: 50 }]} testID="assistant">
-            <Talk key="assistant" businessId={data.businessId} assistantName={data.assistantName} initial={talk.initial} currentPartyId={currentPartyId}
-              onClose={async () => { setTalk(null); await refresh(); setRev((n) => n + 1); }}
-              onType={() => { setTalk(null); setScreen({ name: "voice" }); }}
-              onAction={act}
-              onPartyCreated={async (id) => { setTalk(null); await refresh(); const p = (await loadParties()).parties.find((x) => x.id === id); if (p) setScreen({ name: "ledger", party: p }); }}
-              onManual={(draft) => { setTalk(null); setQueue({ items: [draft as ResolvedEntry], i: 0, text: "" }); setScreen({ name: "add" }); }} />
+            {assistant}
           </View>
         ) : null}
       </SafeAreaView>
@@ -216,7 +257,7 @@ export default function App() {
   // A customer's link (#/s/<token>) shows only their statement: no login, no dealer app, no offline queue.
   const read = () => (Platform.OS === "web" && typeof window !== "undefined" ? tokenFromHash(window.location.hash) : null);
   const [token, setToken] = useState<string | null>(read);
-  const [fonts] = useFonts({ Baloo2_700Bold });
+  const [fonts] = useFonts({ Inter_700Bold });
   const [waited, setWaited] = useState(false);
   useEffect(() => { const id = setTimeout(() => setWaited(true), 2500); return () => clearTimeout(id); }, []); // never wait forever for a font
   useEffect(() => {
@@ -229,7 +270,7 @@ export default function App() {
     <ThemeProvider>
       <PhoneFrame>
         {!fonts && !waited ? <Splash /> : token
-          ? <SafeAreaProvider><SafeAreaView style={{ flex: 1 }}><PublicStatement token={token} /></SafeAreaView></SafeAreaProvider>
+          ? <Column><SafeAreaProvider><SafeAreaView style={{ flex: 1 }}><PublicStatement token={token} /></SafeAreaView></SafeAreaProvider></Column>
           : <I18nProvider><AppInner /></I18nProvider>}
       </PhoneFrame>
     </ThemeProvider>

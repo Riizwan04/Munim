@@ -3,18 +3,18 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 import { Platform, useColorScheme } from "react-native";
 
 /**
- * Munim's look: "Bahi-khata". Warm khata-paper and ink blue by day, an ink-night version after dark, saffron for the
- * assistant. Both palettes keep the same meaning: green = money received, red = money due.
+ * Munim's look: a clean ledger-app palette. Deep navy for the sidebar and header, white work surfaces on a cool light grey,
+ * one blue for actions, amber for the voice assistant. Money keeps one meaning in both modes: green = you'll give (or received), red = you'll get (or due).
  */
 const light = {
-  bg: "#f3ecdc", surface: "#fffdf6", fg: "#1b2547", muted: "#6d6a5c", line: "#d8cdb3", rule: "#e8dfc9",
-  ink: "#1b2a6b", due: "#b02a1f", paid: "#2c7a3a", paidBg: "#e3f1e3", accent: "#1b2a6b", accentFg: "#ffffff",
-  hero: "#1b2a6b", heroFg: "#ffffff", saffron: "#d9731a", saffronFg: "#ffffff", warnBg: "#fbead0",
+  bg: "#f3f5f9", surface: "#ffffff", fg: "#162033", muted: "#667085", line: "#dde3ec", rule: "#edf0f5",
+  ink: "#0f2a5c", due: "#d93025", paid: "#12873f", paidBg: "#e4f5ea", accent: "#1f5fe0", accentFg: "#ffffff",
+  hero: "#0f1c33", heroFg: "#ffffff", saffron: "#f28c00", saffronFg: "#ffffff", warnBg: "#fff3d6", onColor: "#ffffff",
 };
 const dark: typeof light = {
-  bg: "#12141f", surface: "#1b1e2e", fg: "#ece7d8", muted: "#9c998a", line: "#34374d", rule: "#272a3d",
-  ink: "#aab8ff", due: "#ff7b6e", paid: "#5ac27a", paidBg: "#1a3223", accent: "#aab8ff", accentFg: "#12141f",
-  hero: "#232c63", heroFg: "#f3efe2", saffron: "#f2a24b", saffronFg: "#1a1204", warnBg: "#3a2a12",
+  bg: "#0c1220", surface: "#141c2e", fg: "#e8edf6", muted: "#8f9db4", line: "#26324b", rule: "#1c2740",
+  ink: "#9db8ff", due: "#ff7d72", paid: "#4cc983", paidBg: "#10261b", accent: "#5b8def", accentFg: "#07101f",
+  hero: "#091022", heroFg: "#eef3ff", saffron: "#ffa526", saffronFg: "#1a1204", warnBg: "#3a2c10", onColor: "#06130a",
 };
 export type Theme = typeof light;
 export type ThemeMode = "system" | "light" | "dark";
@@ -50,5 +50,5 @@ export const useTheme = (): Theme => (useThemeMode().scheme === "dark" ? dark : 
 
 // Accessibility: large text, big touch targets (PRD 7.3: min 18sp)
 export const FONT = { body: 18, small: 15, title: 24, big: 28 };
-/** Heading and number font (Baloo 2). Loaded in App; until then the system font is used. */
-export const HEAD = "Baloo2_700Bold";
+/** Heading and number font (Inter Bold). Loaded in App; until then the system font is used. */
+export const HEAD = "Inter_700Bold";

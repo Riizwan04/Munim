@@ -13,13 +13,12 @@ export function Chip({ label, on, onPress }: { label: string; on?: boolean; onPr
 }
 export function Btn({ label, onPress, kind = "primary", disabled }: { label: string; onPress: () => void; kind?: "primary" | "ghost" | "danger"; disabled?: boolean }) {
   const t = useTheme();
-  const bg = kind === "primary" ? t.paid : kind === "danger" ? t.due : "transparent";
-  const fg = kind === "ghost" ? t.accent : "#ffffff";
-  const fgDark = kind !== "ghost" && t.bg === "#12141f"; // keep white text readable on the dark-mode green and red
+  const bg = kind === "primary" ? t.accent : kind === "danger" ? t.due : "transparent";
+  const fg = kind === "ghost" ? t.accent : kind === "primary" ? t.accentFg : t.onColor;
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button"
       style={{ minHeight: 56, paddingHorizontal: 20, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: bg, borderWidth: kind === "ghost" ? 1.5 : 0, borderColor: t.accent, opacity: disabled ? 0.5 : 1, flex: 1 }}>
-      <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 1, color: fgDark ? "#06130a" : fg }}>{label}</Text>
+      <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 1, color: fg }}>{label}</Text>
     </Pressable>
   );
 }

@@ -50,8 +50,8 @@ export function Ledger({ party, onBack, onAdd, onOpen, onEditParty, onStatement,
             <Text style={{ fontSize: FONT.small, color: t.accent, fontWeight: "700" }}>{tr("ledger.statement")}</Text>
           </Pressable>
         )}
-        <Pressable onPress={onAdd} accessibilityRole="button" style={{ flex: 1, minHeight: 46, justifyContent: "center", alignItems: "center", borderRadius: 23, backgroundColor: t.paid }}>
-          <Text style={{ fontFamily: HEAD, fontSize: FONT.small, color: t.bg === "#12141f" ? "#06130a" : "#fff" }}>{tr("home.entry")}</Text>
+        <Pressable onPress={onAdd} accessibilityRole="button" style={{ flex: 1, minHeight: 46, justifyContent: "center", alignItems: "center", borderRadius: 23, backgroundColor: t.accent }}>
+          <Text style={{ fontFamily: HEAD, fontSize: FONT.small, color: t.accentFg }}>{tr("home.entry")}</Text>
         </Pressable>
       </View>
       {err ? <Text style={{ color: t.due, padding: 16 }}>{err}</Text> : !rows ? <ActivityIndicator style={{ marginTop: 40 }} /> : (

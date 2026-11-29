@@ -20,13 +20,13 @@ type Filter = "all" | "pending";
  * Home, the way a khata app does it: what you'll give and what you'll get at the top, tabs for Customers and Suppliers,
  * search, sort and filter, one row per party, and Add / Bulk upload at the bottom.
  */
-export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSettings, onRefresh, onReport }: {
+export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSettings, onRefresh, onReport, kind, onKind, compact, selectedId }: {
+  kind: PartyKind; onKind: (k: PartyKind) => void; /** desktop: the business and tabs live in the sidebar */ compact?: boolean; selectedId?: string;
   data: Overview | null; err: string; onOpen: (p: PartyRow) => void; onAdd: () => void; onAddParty: (k: PartyKind) => void; onBulk: (k: PartyKind) => void;
   onSettings: () => void; onRefresh: () => Promise<void>; onReport: () => void;
 }) {
   const t = useTheme();
   const { tr } = useI18n();
-  const [kind, setKind] = useState<PartyKind>("customer");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("balance");
   const [filter, setFilter] = useState<Filter>("all");
@@ -48,7 +48,7 @@ export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSett
     </Pressable>
   );
   const tab = (k: PartyKind, label: string) => (
-    <Pressable key={k} onPress={() => setKind(k)} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} testID={`tab-${k}`} style={{ flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, borderBottomWidth: 3, borderColor: kind === k ? t.accent : "transparent" }}>
+    <Pressable key={k} onPress={() => onKind(k)} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} testID={`tab-${k}`} style={{ flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, borderBottomWidth: 3, borderColor: kind === k ? t.accent : "transparent" }}>
       <Text style={{ fontSize: FONT.body, fontWeight: "700", color: kind === k ? t.accent : t.muted }}>{label}</Text>
       <View style={{ minWidth: 26, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 12, backgroundColor: kind === k ? t.paidBg : t.rule, alignItems: "center" }}><Text style={{ fontSize: 13, fontWeight: "800", color: kind === k ? t.accent : t.muted }}>{counts[k]}</Text></View>
     </Pressable>
@@ -56,19 +56,20 @@ export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSett
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      {/* business + settings */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: t.hero }}>
+      {/* business + settings (on a desktop these are in the sidebar) */}
+      {compact ? null : <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: t.hero }}>
         <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.saffron, alignItems: "center", justifyContent: "center" }}><Text style={{ fontFamily: HEAD, fontSize: 16, color: t.saffronFg }}>{monogram(data.business)}</Text></View>
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 2, color: t.heroFg }} numberOfLines={1} testID="biz-name">{data.business}</Text>
           {data.tagline ? <Text style={{ fontSize: 12.5, color: t.heroFg, opacity: 0.8 }} numberOfLines={1} testID="biz-tagline">{data.tagline}</Text> : null}
         </View>
-        <Pressable onPress={onAdd} accessibilityRole="button" testID="add-entry" style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", borderRadius: 20, backgroundColor: t.paid }}>
-          <Text style={{ fontFamily: HEAD, fontSize: FONT.small, color: "#fff" }}>{tr("home.entry")}</Text>
+        <Pressable onPress={onAdd} accessibilityRole="button" testID="add-entry" style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", borderRadius: 20, backgroundColor: t.accent }}>
+          <Text style={{ fontFamily: HEAD, fontSize: FONT.small, color: t.accentFg }}>{tr("home.entry")}</Text>
         </Pressable>
         <Pressable onPress={onSettings} accessibilityRole="button" accessibilityLabel={tr("common.settings")} style={{ minWidth: 42, minHeight: 42, alignItems: "center", justifyContent: "center" }}><Text style={{ fontSize: 22, color: t.heroFg }}>⚙</Text></Pressable>
-      </View>
+      </View>}
 
+      {compact ? <Text style={{ fontFamily: HEAD, fontSize: FONT.title - 2, color: t.ink, paddingHorizontal: 16, paddingTop: 16 }}>{kind === "supplier" ? tr("side.suppliers") : tr("side.customers")}</Text> : null}
       {/* you'll give / you'll get */}
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, gap: 10, backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.rule }}>
         <View style={{ flex: 1 }}>
@@ -79,12 +80,18 @@ export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSett
           <Text style={{ fontSize: 12.5, color: t.muted }}>{tr("home.youllGet")}</Text>
           <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 4, color: t.due }} testID="youll-get">{rupee(data.youllGet)} ↙</Text>
         </View>
-        <Pressable onPress={onReport} accessibilityRole="button" style={{ minHeight: 40, paddingHorizontal: 12, justifyContent: "center", borderRadius: 10, borderWidth: 1.5, borderColor: t.accent }}>
-          <Text style={{ fontSize: FONT.small - 1, fontWeight: "800", color: t.accent }}>{tr("home.report")}</Text>
-        </Pressable>
+        {compact ? (
+          <Pressable onPress={onAdd} accessibilityRole="button" testID="add-entry" style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", borderRadius: 10, backgroundColor: t.accent }}>
+            <Text style={{ fontFamily: HEAD, fontSize: FONT.small, color: t.accentFg }}>{tr("home.entry")}</Text>
+          </Pressable>
+        ) : (
+          <Pressable onPress={onReport} accessibilityRole="button" style={{ minHeight: 40, paddingHorizontal: 12, justifyContent: "center", borderRadius: 10, borderWidth: 1.5, borderColor: t.accent }}>
+            <Text style={{ fontSize: FONT.small - 1, fontWeight: "800", color: t.accent }}>{tr("home.report")}</Text>
+          </Pressable>
+        )}
       </View>
 
-      <View style={{ flexDirection: "row", backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.rule }}>{tab("customer", tr("side.customers"))}{tab("supplier", tr("side.suppliers"))}</View>
+      {compact ? null : <View style={{ flexDirection: "row", backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.rule }}>{tab("customer", tr("side.customers"))}{tab("supplier", tr("side.suppliers"))}</View>}
 
       {/* search, filter, sort */}
       <View style={{ padding: 12, gap: 8 }}>
@@ -108,7 +115,7 @@ export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSett
           const owes = item.balance > 0;
           const old = item.kind === "customer" && (item.overdueDays ?? 0) > 30 && owes;
           return (
-            <Pressable onPress={() => onOpen(item)} accessibilityRole="button" accessibilityLabel={item.name} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 6, borderBottomWidth: 1, borderColor: t.rule }}>
+            <Pressable onPress={() => onOpen(item)} accessibilityRole="button" accessibilityLabel={item.name} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 8, borderBottomWidth: 1, borderColor: t.rule, borderRadius: 10, backgroundColor: selectedId === item.id ? t.paidBg : "transparent" }}>
               <Avatar name={item.name} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontSize: FONT.body, fontWeight: "700", color: t.fg }} numberOfLines={1}>{item.name}</Text>

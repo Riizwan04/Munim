@@ -48,8 +48,8 @@ export function Items({ businessId }: { businessId: string }) {
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <View style={{ padding: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderBottomWidth: 2, borderColor: t.ink }}>
         <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{tr("it.title")}</Text>
-        <Pressable onPress={() => setEdit({ name: "", category: "", units: [], local: "" })} accessibilityRole="button" style={{ paddingHorizontal: 18, minHeight: 48, justifyContent: "center", borderRadius: 24, backgroundColor: t.paid }}>
-          <Text style={{ fontSize: FONT.body, color: "#fff", fontWeight: "700" }}>{tr("it.new")}</Text>
+        <Pressable onPress={() => setEdit({ name: "", category: "", units: [], local: "" })} accessibilityRole="button" style={{ paddingHorizontal: 18, minHeight: 48, justifyContent: "center", borderRadius: 24, backgroundColor: t.accent }}>
+          <Text style={{ fontSize: FONT.body, color: t.accentFg, fontWeight: "700" }}>{tr("it.new")}</Text>
         </Pressable>
       </View>
       <FlatList data={items} keyExtractor={(i) => i.id}
