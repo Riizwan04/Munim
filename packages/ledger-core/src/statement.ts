@@ -12,9 +12,10 @@ export interface StatementInput {
   businessName: string; partyName: string; opening: Paise; entries: Entry[];
   materialNames: Record<string, string>; siteNames: Record<string, string>;
   from?: string; to: string; siteId?: string | null; lang: Lang;
+  /** also print each entry's extra fields (vehicle no. …): only for customers who asked for them */ showExtra?: boolean;
 }
 export interface StatementRow {
-  entryId: string; date: string; text: string; site?: string; amount: Paise /* signed: + owes more, − paid/credited */; balance: Paise; kind: "line" | "payment" | "other";
+  entryId: string; date: string; text: string; site?: string; extra?: string; amount: Paise /* signed: + owes more, − paid/credited */; balance: Paise; kind: "line" | "payment" | "other";
 }
 export interface Statement {
   businessName: string; partyName: string; lang: Lang; from?: string; to: string; siteName?: string;
@@ -54,7 +55,9 @@ export function buildStatement(inp: StatementInput): Statement {
   for (const e of sorted) {
     if ((inp.from && e.date < inp.from) || e.date > inp.to) continue;
     const site = e.siteId ? inp.siteNames[e.siteId] : undefined;
-    const push = (text: string, amount: Paise, kind: StatementRow["kind"]) => { bal += amount; rows.push({ entryId: e.id, date: e.date, text, site, amount, balance: bal, kind }); };
+    const extraText = inp.showExtra && e.extra ? Object.entries(e.extra).map(([k, v]) => `${k}: ${v}`).join(", ") : undefined;
+    let firstRow = true;
+    const push = (text: string, amount: Paise, kind: StatementRow["kind"]) => { bal += amount; rows.push({ entryId: e.id, date: e.date, text, site, ...(firstRow && extraText ? { extra: extraText } : {}), amount, balance: bal, kind }); firstRow = false; };
     if (e.lines && e.lines.length > 0) {
       for (const l of e.lines) {
         const total = entryEffectOfLine(l.quantity, l.rate, l.gstBp);
@@ -93,7 +96,7 @@ export function statementText(s: Statement, maxRows = 40): string {
   if (shown.length < s.rows.length) out.push(`(${s.rows.length - shown.length} ${t.more})`);
   for (const r of shown) {
     const amt = r.amount < 0 ? `− ${formatINR(-r.amount)}` : formatINR(r.amount);
-    out.push(`${dm(r.date)} ${r.text}${r.site ? ` [${r.site}]` : ""}${r.kind === "line" ? ` = ${amt}` : `: ${amt}`}`);
+    out.push(`${dm(r.date)} ${r.text}${r.site ? ` [${r.site}]` : ""}${r.extra ? ` (${r.extra})` : ""}${r.kind === "line" ? ` = ${amt}` : `: ${amt}`}`);
   }
   out.push("");
   out.push(`*${s.siteName ? t.site_bal : t.closing}: ${formatINR(s.closing)}*`);
@@ -119,7 +122,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 export function statementHtml(s: Statement): string {
   const t = L[s.lang];
   const rupee = (p: Paise) => (p < 0 ? `− ${formatINR(-p)}` : formatINR(p));
-  const rows = s.rows.map((r) => `<tr><td>${dm(r.date)}</td><td>${esc(r.text)}${r.site ? ` <small>[${esc(r.site)}]</small>` : ""}</td><td class="n${r.amount < 0 ? " g" : ""}">${rupee(r.amount)}</td><td class="n">${formatINR(r.balance)}</td></tr>`).join("");
+  const rows = s.rows.map((r) => `<tr><td>${dm(r.date)}</td><td>${esc(r.text)}${r.site ? ` <small>[${esc(r.site)}]</small>` : ""}${r.extra ? ` <small>(${esc(r.extra)})</small>` : ""}</td><td class="n${r.amount < 0 ? " g" : ""}">${rupee(r.amount)}</td><td class="n">${formatINR(r.balance)}</td></tr>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 body{font:14px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;color:#1d2433;padding:24px}h1{margin:0;font-size:22px;color:#1f3a8a}h2{margin:4px 0 16px;font-size:16px;font-weight:600}
 table{border-collapse:collapse;width:100%}th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#5d6678;border-bottom:2px solid #1f3a8a;padding:6px}

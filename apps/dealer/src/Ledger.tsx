@@ -75,6 +75,7 @@ export function Ledger({ party, onBack, onAdd, onOpen, onEditParty, onStatement,
                   <View style={cell(undefined)}>
                     <Text style={txt(color, isBal || isPay, fs + 1)}>{itemLabel(r.item)}</Text>
                     {r.site ? <Text style={txt(t.muted, false, 13)}>{r.site}</Text> : null}
+                    {r.extra ? <Text style={txt(t.muted, false, 13)} testID="row-extra">{r.extra}</Text> : null}
                     {r.pending ? <Text style={txt(t.muted, false, 13)}>⏳ {tr("row.pending")}</Text> : null}
                   </View>
                   <View style={cell(W.qty, true)}><Text numberOfLines={1} style={txt(color, false, fs)}>{r.qty ?? ""}</Text></View>

@@ -12,6 +12,7 @@ export interface PublicStatementPayload {
   sites: { id: string; name: string }[];
   entries: {
     id: string; date: string; type: EntryType; amount: number; payment_mode?: PaymentMode | null; site_id?: string | null;
+    /** only sent for customers who asked to see their vehicle no. etc. */ extra?: Record<string, string>;
     lines: { name: string; quantity: number; unit: string; rate: number; gst_bp?: number | null; line_total: number }[];
   }[];
   expires_at: string; generated_at: string;
@@ -24,12 +25,12 @@ export function payloadToStatementInput(p: PublicStatementPayload, o: { from?: s
   const materialNames: Record<string, string> = {};
   const entries: Entry[] = p.entries.map((e) => ({
     id: e.id, partyId: "party", siteId: e.site_id ?? null, type: e.type, date: e.date, status: "active" as const,
-    amount: e.type === "sale" || e.type === "return" ? undefined : Number(e.amount), paymentMode: e.payment_mode ?? undefined,
+    amount: e.type === "sale" || e.type === "return" ? undefined : Number(e.amount), paymentMode: e.payment_mode ?? undefined, extra: e.extra,
     lines: e.lines.map((l) => { const id = `m:${l.name}`; materialNames[id] = l.name; return { materialId: id, quantity: Number(l.quantity), unit: l.unit, rate: Number(l.rate), gstBp: l.gst_bp ?? undefined }; }),
   }));
   return {
     businessName: p.business.name, partyName: p.party.name, opening: Number(p.party.opening_balance), entries, materialNames,
-    siteNames: Object.fromEntries(p.sites.map((s) => [s.id, s.name])), from: o.from, to: o.to, siteId: o.siteId, lang: o.lang,
+    siteNames: Object.fromEntries(p.sites.map((s) => [s.id, s.name])), from: o.from, to: o.to, siteId: o.siteId, lang: o.lang, showExtra: p.entries.some((e) => e.extra),
   };
 }
 

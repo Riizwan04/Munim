@@ -56,6 +56,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
   const [siteId, setSiteId] = useState<string | null>(null);
   const [type, setType] = useState<EntryType>(initialParty?.kind === "supplier" ? "purchase" : "sale");
   const [date, setDate] = useState(today());
+  const [extra, setExtra] = useState<Record<string, string>>({});
   const [lines, setLines] = useState<DraftLine[]>([blank()]);
   const [pick, setPick] = useState<number | null>(0); // which line's item picker is open
   const [amount, setAmount] = useState("");
@@ -88,14 +89,14 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
       setParty(partyList.find((p) => p.id === d.partyId)); setSiteId(d.siteId); setType(d.type as EntryType); setDate(d.date);
       setAmount(d.lines.length ? "" : String(d.amount / 100)); setMode((d.paymentMode as PaymentMode) ?? null);
       setLines(d.lines.length ? d.lines.map((l) => ({ materialId: l.materialId, unit: l.unit, qty: String(l.qty / 1000), rate: String(l.rate / 100) })) : [blank()]);
-      setPick(null);
+      setPick(null); setExtra(d.extra ?? {});
     }).catch((e) => setErr(fe(e)));
   }, [editingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isItems = type === "sale" || type === "purchase";
   const draft = useMemo(
-    () => party ? buildDraft({ businessId, partyId: party.id, siteId, type, date, lines: isItems ? lines : [], amount, paymentMode: mode, source: prefill ? "voice" : "manual", transcript }, materials) : null,
-    [party, businessId, siteId, type, date, lines, amount, mode, materials, isItems],
+    () => party ? buildDraft({ businessId, partyId: party.id, siteId, type, date, lines: isItems ? lines : [], amount, paymentMode: mode, source: prefill ? "voice" : "manual", transcript, extra }, materials) : null,
+    [party, businessId, siteId, type, date, lines, amount, mode, materials, isItems, extra],
   );
   const cats = useMemo(() => [...new Set(materials.map((m) => m.category ?? "Other"))], [materials]);
 
@@ -178,7 +179,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
                 <Row><Btn label={tr("add.createParty")} disabled={!newParty.name.trim() || (side === "customer" && newParty.phone.trim().length < 8)} onPress={async () => {
                   try {
                     const id = await createParty(businessId, newParty.name.trim(), newParty.phone.trim(), side);
-                    const p: PartyRow = { id, name: newParty.name.trim(), phone: newParty.phone.trim(), opening: 0, balance: 0, creditLimit: null, nicknames: [], language: "hi", overdueDays: null, kind: side };
+                    const p: PartyRow = { id, name: newParty.name.trim(), phone: newParty.phone.trim(), opening: 0, balance: 0, creditLimit: null, nicknames: [], language: "hi", overdueDays: null, kind: side, extraLabels: [], extraOnStatement: false };
                     setPartyList([...partyList, p]); setParty(p); setNewParty(null);
                   } catch (e: any) { setErr(fe(e)); }
                 }} /><Btn kind="ghost" label={tr("common.nevermind")} onPress={() => setNewParty(null)} /></Row>
@@ -190,6 +191,10 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
             <Section title={tr("add.what")}>
               <Row>{TYPES_FOR[party.kind].map((k) => <Chip key={k} label={tr(`type.${k}` as Key)} on={type === k} onPress={() => !editingId && setType(k)} />)}</Row>
             </Section>
+
+            {party.extraLabels.length > 0 && (
+              <Row wrap={false}>{party.extraLabels.map((l) => <Field key={l} label={l} nativeID={`ex-${l}`} value={extra[l] ?? ""} onChangeText={(v) => setExtra({ ...extra, [l]: v })} />)}</Row>
+            )}
 
             {(type === "sale" || type === "purchase") && (
               <Section title={tr("add.site")}>

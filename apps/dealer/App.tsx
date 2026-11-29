@@ -19,6 +19,7 @@ import { Statement } from "./src/Statement";
 import { Settings } from "./src/Settings";
 import { Reports } from "./src/Reports";
 import { Import } from "./src/Import";
+import { DailyBook } from "./src/DailyBook";
 import { PublicStatement } from "./src/PublicStatement";
 import { tokenFromHash } from "@munim/ledger-core";
 import { SyncBanner } from "./src/SyncBanner";
@@ -55,6 +56,7 @@ type Screen =
   | { name: "items" }
   | { name: "reports" }
   | { name: "import"; party?: PartyRow }
+  | { name: "dailyBook" }
   | { name: "addParty"; kind: PartyKind }
   | { name: "bulkParties"; kind: PartyKind }
   | { name: "sync" }
@@ -129,7 +131,8 @@ function AppInner() {
     body = <Reminders businessId={data.businessId} business={data.business} parties={data.parties.filter((p) => p.kind === "customer")} only={screen.only}
       onClose={async () => { await refresh(); setScreen(screen.only ? { name: "ledger", party: screen.only } : { name: "parties" }); }} />;
   else if (screen.name === "sync" && data) body = <SyncIssues parties={data.parties} onBack={() => setScreen({ name: "parties" })} />;
-  else if (screen.name === "import" && data) body = <Import businessId={data.businessId} parties={data.parties} initialParty={screen.party ? fresh(screen.party) : undefined} onClose={() => setScreen(screen.party ? { name: "ledger", party: screen.party } : { name: "reports" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
+  else if (screen.name === "import" && data) body = <Import onDailyBook={() => setScreen({ name: "dailyBook" })} businessId={data.businessId} parties={data.parties} initialParty={screen.party ? fresh(screen.party) : undefined} onClose={() => setScreen(screen.party ? { name: "ledger", party: screen.party } : { name: "reports" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
+  else if (screen.name === "dailyBook" && data) body = <DailyBook businessId={data.businessId} parties={data.parties} onClose={() => setScreen({ name: "parties" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
   else if (screen.name === "reports") body = <Reports key={rev} onImport={() => setScreen({ name: "import" })} />;
   else if (screen.name === "settings") body = <Settings onBack={() => setScreen({ name: "parties" })} businessId={data?.businessId ?? ""} tagline={data?.tagline ?? ""} business={data?.business ?? ""} assistantName={data?.assistantName ?? ""} onSaved={refresh} handsFree={handsFree} onHandsFree={changeHandsFree} />;
   else if (screen.name === "statement")
@@ -183,10 +186,10 @@ function AppInner() {
   const screenParty = (screen as { party?: PartyRow }).party;
   useEffect(() => { if (screenParty?.kind) setHomeKind(screenParty.kind); }, [screenParty?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const navActive: NavKey | null = inPane ? (homeKind === "supplier" ? "suppliers" : "customers")
-    : screen.name === "items" ? "items" : screen.name === "reports" ? "reports" : screen.name === "reminders" ? "reminders" : screen.name === "settings" ? "settings" : null;
+    : screen.name === "dailyBook" ? "book" : screen.name === "items" ? "items" : screen.name === "reports" ? "reports" : screen.name === "reminders" ? "reminders" : screen.name === "settings" ? "settings" : null;
   const goNav = (k: NavKey) => {
     if (k === "customers" || k === "suppliers") { setHomeKind(k === "suppliers" ? "supplier" : "customer"); setScreen({ name: "parties" }); }
-    else setScreen(k === "items" ? { name: "items" } : k === "reports" ? { name: "reports" } : k === "reminders" ? { name: "reminders" } : { name: "settings" });
+    else setScreen(k === "book" ? { name: "dailyBook" } : k === "items" ? { name: "items" } : k === "reports" ? { name: "reports" } : k === "reminders" ? { name: "reminders" } : { name: "settings" });
   };
   const listPane = shellOn ? (
     <View style={{ width: LIST_W, backgroundColor: t.bg, borderRightWidth: 1, borderColor: t.rule }} testID="list-pane">

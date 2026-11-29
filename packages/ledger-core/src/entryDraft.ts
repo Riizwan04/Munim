@@ -23,6 +23,7 @@ export interface DraftInput {
   businessId: string; partyId: string; siteId?: string | null; type: EntryType; date: string;
   lines: DraftLine[]; amount: string; paymentMode?: PaymentMode | null;
   source?: "voice" | "manual"; transcript?: string;
+  /** the party's own extra fields (vehicle no., rickshaw name …), by label */ extra?: Record<string, string>;
 }
 export interface EntryPayload {
   business_id: string; party_id: string; site_id: string | null; type: EntryType; entry_date: string;
@@ -30,6 +31,7 @@ export interface EntryPayload {
   /** Unique id made on the phone so a retried upload can never create the entry twice (migration 0004). */
   client_id?: string;
   lines: { material_id: string; quantity: MilliQty; unit: string; rate: Paise; gst_bp: number | null; line_total: Paise }[];
+  /** values of the party's extra fields; only filled ones are sent */ extra?: Record<string, string>;
   /** Items said aloud that the shop had never sold: created (with this id) just before the entry is stored. */
   new_materials?: { id: string; name: string; category: string | null; units: string[] }[];
 }
@@ -81,6 +83,15 @@ export function buildDraft(input: DraftInput, materials: MaterialRef[]): DraftRe
       business_id: input.businessId, party_id: input.partyId, site_id: input.siteId ?? null, type: input.type,
       entry_date: input.date, amount: total, payment_mode: IS_PAYMENT(input.type) ? (input.paymentMode ?? null) : null,
       source: input.source ?? "manual", transcript: input.transcript ?? null, lines,
+      ...(cleanExtra(input.extra) ? { extra: cleanExtra(input.extra) } : {}),
     },
   };
+}
+
+/** Only the extra fields that have a value, trimmed; undefined when there are none. */
+export function cleanExtra(e: Record<string, string> | undefined): Record<string, string> | undefined {
+  if (!e) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(e)) if (k.trim() && typeof v === "string" && v.trim()) out[k.trim()] = v.trim();
+  return Object.keys(out).length ? out : undefined;
 }

@@ -30,6 +30,7 @@ export interface Entry {
   lines?: EntryLine[]; // sale / return
   amount?: Paise; // payment / charge / discount (flat amount)
   paymentMode?: PaymentMode;
+  /** the party's own extra fields (vehicle no. …) */ extra?: Record<string, string>;
   chequeBounced?: boolean; // BR-9: bounced cheque reverses the payment
 }
 

@@ -38,7 +38,7 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
 
   const stmt = useMemo(() => data && buildStatement({
     businessName: data.businessName, partyName: party.name, opening: party.opening, entries: data.entries,
-    materialNames: data.materialNames, siteNames: data.siteNames, from: fromDate(period), to: localToday(), siteId, lang,
+    materialNames: data.materialNames, siteNames: data.siteNames, from: fromDate(period), to: localToday(), siteId, lang, showExtra: party.extraOnStatement,
   }), [data, party, period, siteId, lang]);
 
   if (err) return <Text style={{ color: t.due, padding: 16 }}>{err}</Text>;

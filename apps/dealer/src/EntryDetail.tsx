@@ -27,6 +27,7 @@ export function EntryDetail({ entryId, party, onBack, onEdit, onChanged }: { ent
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 , paddingBottom: 96 }}>
         <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{tr(`type.${d.type}` as never)} · {d.date}</Text>
         {d.siteName ? <Text style={{ fontSize: FONT.body, color: t.muted }}>{tr("detail.site", { name: d.siteName ?? "" })}</Text> : null}
+        {Object.entries(d.extra).map(([k, v]) => <Text key={k} style={{ fontSize: FONT.body, color: t.muted }}>{k}: {v}</Text>)}
         {d.lines.map((l, i) => <Text key={i} style={{ fontSize: FONT.body + 1, color: t.fg }}>{l.name}: {l.qty / 1000} {l.unit} × {rupee(l.rate)} = <Text style={{ fontWeight: "700" }}>{rupee(l.total)}</Text></Text>)}
         <Text style={{ fontFamily: HEAD, fontSize: FONT.big, color: d.type === "payment" ? t.paid : t.due }}>{rupee(d.amount)}</Text>
         <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("detail.version", { v: d.version, status: tr(`status.${d.status}` as never) })}</Text>

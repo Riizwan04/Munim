@@ -11,14 +11,19 @@ export interface PartyRow {
   nicknames: string[]; language: string; overdueDays: number | null;
   /** customer = you'll get, supplier = you'll give */
   kind: PartyKind;
+  /** this customer's own extra fields (vehicle no., rickshaw name …) */
+  extraLabels: string[];
+  /** this customer asked to see the extra fields (vehicle no. …) on his statement */
+  extraOnStatement: boolean;
 }
 export interface Overview { businessId: string; business: string; tagline: string; assistantName: string; parties: PartyRow[]; todaySales: number; todayCollections: number; /** what customers owe you / what you owe suppliers (paise) */ youllGet: number; youllGive: number }
 export interface LedgerRow {
   key: string; entryId?: string; kind: "balance" | "line" | "payment" | "charge" | "total";
-  date?: string; item: string; qty?: string; rate?: number; amount: number; site?: string; pending?: boolean;
+  date?: string; item: string; qty?: string; rate?: number; amount: number; site?: string; pending?: boolean; /** "Vehicle no.: MH 06 …" */ extra?: string;
 }
 
 const toEntry = (r: any): Entry => ({
+  extra: r.extra && Object.keys(r.extra).length ? r.extra : undefined,
   id: r.id, partyId: r.party_id, siteId: r.site_id, type: r.type, date: r.entry_date, status: r.status,
   amount: HAS_LINES(r.type) ? undefined : Number(r.amount),
   paymentMode: r.payment_mode ?? undefined, chequeBounced: r.cheque_bounced,
@@ -31,7 +36,7 @@ const overviewRaw = () => withCache("overview", async () => {
       // newer columns (tagline: migration 0006, assistant_name: 0008) may not exist yet: fall back step by step
       (async () => { for (const cols of ["id,name,tagline,assistant_name", "id,name,tagline", "id,name"]) { const r = await supabase.from("businesses").select(cols).limit(1).maybeSingle(); if (!r.error) return r as { data: any; error: null }; } return supabase.from("businesses").select("id,name").limit(1).maybeSingle() as any; })(),
       // `kind` exists from migration 0009: until it is run every party is a customer
-      (async () => { const r = await supabase.from("parties").select("id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind"); if (!r.error) return r; return supabase.from("parties").select("id,name,phone,opening_balance,credit_limit,nicknames,preferred_language"); })(),
+      (async () => { for (const cols of ["id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind,extra_labels,extra_on_statement", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind,extra_labels", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language"]) { const r = await supabase.from("parties").select(cols); if (!r.error) return r as { data: any; error: null }; } return supabase.from("parties").select("id,name,phone") as any; })() as Promise<{ data: any[] | null; error: any }>,
       supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,entry_lines(material_id,quantity,unit,rate,gst_bp)"),
     ]);
     if (b.error) throw b.error;
@@ -57,7 +62,7 @@ export async function loadParties(): Promise<Overview> {
     return {
       id: x.id, name: x.name, phone: x.phone, opening: Number(x.opening_balance), balance: st.balance,
       creditLimit: x.credit_limit === null ? null : Number(x.credit_limit),
-      nicknames: x.nicknames ?? [], language: x.preferred_language ?? "hi", overdueDays: st.overdueDays, kind,
+      nicknames: x.nicknames ?? [], language: x.preferred_language ?? "hi", overdueDays: st.overdueDays, kind, extraLabels: x.extra_labels ?? [], extraOnStatement: !!x.extra_on_statement,
     };
   }).sort((a, b) => b.balance - a.balance);
   return { businessId: b.data?.id ?? "", business: b.data?.name ?? "Munim", tagline: (b.data as any)?.tagline ?? "", assistantName: ((b.data as any)?.assistant_name ?? "") || (await localAssistantName()), parties, todaySales, todayCollections, youllGet, youllGive };
@@ -69,7 +74,7 @@ const trim = (n: number) => String(Math.round(n * 1000) / 1000);
 export async function loadLedger(party: PartyRow): Promise<LedgerRow[]> {
   const raw = await withCache(`ledger:${party.id}`, async () => {
     const [e, s] = await Promise.all([
-      supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,created_at,entry_lines(material_id,quantity,unit,rate,gst_bp,line_total,materials(name))").eq("party_id", party.id).eq("status", "active").order("entry_date").order("created_at"),
+      supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,created_at,extra,entry_lines(material_id,quantity,unit,rate,gst_bp,line_total,materials(name))").eq("party_id", party.id).eq("status", "active").order("entry_date").order("created_at"),
       supabase.from("sites").select("id,name").eq("party_id", party.id),
     ]);
     if (e.error) throw e.error;
@@ -78,7 +83,7 @@ export async function loadLedger(party: PartyRow): Promise<LedgerRow[]> {
   const names = new Map((await loadMaterials().catch(() => [] as MaterialRef[])).map((m) => [m.id, m.name]));
   const pendingRaw = getItems().filter((i) => i.status === "pending" && i.payload.party_id === party.id).map((i) => ({
     id: i.id, party_id: i.payload.party_id, site_id: i.payload.site_id, type: i.payload.type, entry_date: i.payload.entry_date, status: "active",
-    amount: i.payload.amount, payment_mode: i.payload.payment_mode, cheque_bounced: false, created_at: i.createdAt, pending: true,
+    amount: i.payload.amount, payment_mode: i.payload.payment_mode, cheque_bounced: false, created_at: i.createdAt, pending: true, extra: i.payload.extra,
     entry_lines: i.payload.lines.map((l) => ({ material_id: l.material_id, quantity: l.quantity, unit: l.unit, rate: l.rate, gst_bp: null, line_total: l.line_total, materials: { name: names.get(l.material_id) ?? "Item" } })),
   }));
   const all: any[] = [...raw.e, ...pendingRaw].sort((x, y) => (x.entry_date === y.entry_date ? (String(x.created_at) < String(y.created_at) ? -1 : 1) : x.entry_date < y.entry_date ? -1 : 1));
@@ -92,8 +97,9 @@ export async function loadLedger(party: PartyRow): Promise<LedgerRow[]> {
     const eff = entryEffect(entry);
     const site = r.site_id ? sites.get(r.site_id) : undefined;
     const date = r.entry_date.slice(8, 10) + "-" + r.entry_date.slice(5, 7);
+    const extra = Object.entries((r.extra ?? {}) as Record<string, string>).map(([k, v]) => `${k}: ${v}`).join(" · ") || undefined;
     if (r.type === "payment" || r.type === "payment_out") {
-      rows.push({ key: r.id, entryId: r.pending ? undefined : r.id, pending: r.pending, kind: "payment", date, item: `@mode:${r.payment_mode ?? "paid"}`, amount: eff, site });
+      rows.push({ key: r.id, entryId: r.pending ? undefined : r.id, pending: r.pending, kind: "payment", date, item: `@mode:${r.payment_mode ?? "paid"}`, amount: eff, site, extra });
       running += eff;
       rows.push({ key: r.id + "b", kind: "balance", item: "@balance", amount: running });
       continue;
@@ -101,9 +107,9 @@ export async function loadLedger(party: PartyRow): Promise<LedgerRow[]> {
     if (r.entry_lines?.length) {
       (r.entry_lines as any[]).forEach((l, i) =>
         rows.push({ key: r.id + i, entryId: r.pending ? undefined : r.id, pending: r.pending, kind: "line", date: i === 0 ? date : undefined, item: l.materials?.name ?? "Item",
-          qty: `${trim(Number(l.quantity) / 1000)} ${l.unit}`, rate: Number(l.rate), amount: Number(l.line_total), site: i === 0 ? site : undefined }));
+          qty: `${trim(Number(l.quantity) / 1000)} ${l.unit}`, rate: Number(l.rate), amount: Number(l.line_total), site: i === 0 ? site : undefined, extra: i === 0 ? extra : undefined }));
     } else {
-      rows.push({ key: r.id, entryId: r.pending ? undefined : r.id, pending: r.pending, kind: "charge", date, item: `@${r.type}`, amount: eff, site });
+      rows.push({ key: r.id, entryId: r.pending ? undefined : r.id, pending: r.pending, kind: "charge", date, item: `@${r.type}`, amount: eff, site, extra });
     }
     running += eff;
   }
@@ -138,14 +144,15 @@ export interface EntryDetail {
   id: string; partyId: string; siteId: string | null; siteName?: string; type: string; date: string; amount: number; status: string;
   paymentMode: string | null; version: number;
   lines: { materialId: string; name: string; qty: number; unit: string; rate: number; total: number }[];
+  extra: Record<string, string>;
 }
 export async function loadEntry(id: string): Promise<EntryDetail> {
-  const r = await supabase.from("entries").select("id,party_id,site_id,type,entry_date,amount,status,payment_mode,version,sites(name),entry_lines(material_id,quantity,unit,rate,line_total,materials(name))").eq("id", id).single();
+  const r = await supabase.from("entries").select("id,party_id,site_id,type,entry_date,amount,status,payment_mode,version,extra,sites(name),entry_lines(material_id,quantity,unit,rate,line_total,materials(name))").eq("id", id).single();
   if (r.error) throw r.error;
   const d: any = r.data;
   return {
     id: d.id, partyId: d.party_id, siteId: d.site_id, siteName: d.sites?.name, type: d.type, date: d.entry_date, amount: Number(d.amount),
-    status: d.status, paymentMode: d.payment_mode, version: d.version,
+    status: d.status, paymentMode: d.payment_mode, version: d.version, extra: d.extra ?? {},
     lines: (d.entry_lines ?? []).map((l: any) => ({ materialId: l.material_id, name: l.materials?.name ?? "Item", qty: Number(l.quantity), unit: l.unit, rate: Number(l.rate), total: Number(l.line_total) })),
   };
 }
@@ -196,8 +203,8 @@ export const saveMaterial = async (businessId: string, m: { id?: string; name: s
 };
 /** "Purana baaki": the balance a customer already had before the app. Money in paise. */
 export const setOpeningBalance = async (partyId: string, paise: number) => { must(await supabase.from("parties").update({ opening_balance: paise }).eq("id", partyId).select("id")); };
-export const updateParty = async (id: string, v: { name: string; phone: string; nicknames: string[]; creditLimit: number | null; opening: number; language: string }) => {
-  must(await supabase.from("parties").update({ name: romanizeName(v.name), phone: v.phone, nicknames: v.nicknames, credit_limit: v.creditLimit, opening_balance: v.opening, preferred_language: v.language }).eq("id", id).select("id"));
+export const updateParty = async (id: string, v: { name: string; phone: string; nicknames: string[]; creditLimit: number | null; opening: number; language: string; extraLabels: string[]; extraOnStatement: boolean }) => {
+  must(await supabase.from("parties").update({ name: romanizeName(v.name), phone: v.phone, nicknames: v.nicknames, credit_limit: v.creditLimit, opening_balance: v.opening, preferred_language: v.language, extra_labels: v.extraLabels, extra_on_statement: v.extraOnStatement }).eq("id", id).select("id"));
 };
 
 export interface StatementData { businessName: string; entries: Entry[]; materialNames: Record<string, string>; siteNames: Record<string, string>; sites: { id: string; name: string }[] }
@@ -207,7 +214,7 @@ export async function loadStatementData(partyId: string): Promise<StatementData>
     supabase.from("businesses").select("name").limit(1).maybeSingle(),
     supabase.from("materials").select("id,name"),
     supabase.from("sites").select("id,name").eq("party_id", partyId),
-    supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,created_at,entry_lines(material_id,quantity,unit,rate,gst_bp)").eq("party_id", partyId).eq("status", "active").order("entry_date").order("created_at"),
+    supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,created_at,extra,entry_lines(material_id,quantity,unit,rate,gst_bp)").eq("party_id", partyId).eq("status", "active").order("entry_date").order("created_at"),
   ]);
   for (const r of [b, m, s, e]) if (r.error) throw r.error;
   return {
@@ -337,4 +344,11 @@ export async function saveAssistantName(businessId: string, name: string): Promi
 }
 export async function saveBusinessName(businessId: string, name: string): Promise<void> {
   must(await supabase.from("businesses").update({ name: name.trim().slice(0, 80) }).eq("id", businessId).select("id"));
+}
+
+/** Everything the Daily Book needs to check a page of mixed customers: the shop's items and every customer's / supplier's sites. */
+export async function loadBookContext(): Promise<{ materials: MaterialRef[]; sites: { id: string; name: string; partyId: string }[] }> {
+  const [s, materials] = await Promise.all([supabase.from("sites").select("id,name,party_id"), loadMaterials()]);
+  if (s.error) throw s.error;
+  return { materials, sites: (s.data ?? []).map((x: any) => ({ id: x.id, name: x.name, partyId: x.party_id })) };
 }

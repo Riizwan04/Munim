@@ -22,7 +22,7 @@ const KINDS = ["sale", "payment", "charge", "discount", "return"] as const;
  * Import a handwritten khata page: pick the party, add the extracted data (photo scan or pasted), check it against the
  * page's own written balances, fix anything highlighted, then import. Nothing is saved until the dealer taps Import.
  */
-export function Import({ businessId, parties, onClose, onDone, initialParty }: { businessId: string; parties: PartyRow[]; onClose: () => void; onDone: () => void; initialParty?: PartyRow }) {
+export function Import({ businessId, parties, onClose, onDone, initialParty, onDailyBook }: { businessId: string; parties: PartyRow[]; onClose: () => void; onDone: () => void; initialParty?: PartyRow; onDailyBook?: () => void }) {
   const t = useTheme();
   const { tr } = useI18n();
   const [step, setStep] = useState<Step>("hub");
@@ -155,6 +155,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
   if (step === "hub") return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>{head}
       <ScrollView contentContainerStyle={body}>
+        {onDailyBook ? tile("📒", tr("db.tile"), "", onDailyBook) : null}
         {tile("➕", tr("im2.attach"), "", () => setAttachOpen("new"))}
         {tile("💰", tr("im2.mOpening"), "", () => goMethod("opening"))}
         {tile("✨", tr("im2.mScan"), "", () => goMethod("scan"), !SCAN_ON)}
@@ -325,7 +326,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
  * The "+" sheet, like a chat app's attach menu: round icons for Camera, Photos, PDF, Spreadsheet and Paste.
  * Camera takes the picture right here; Photos is the gallery; PDF and Spreadsheet are files.
  */
-function AttachSheet({ swap, onPick, onClose }: { swap: boolean; onPick: (k: "camera" | "photos" | "pdf" | "csv") => void; onClose: () => void }) {
+export function AttachSheet({ swap, onPick, onClose }: { swap: boolean; onPick: (k: "camera" | "photos" | "pdf" | "csv") => void; onClose: () => void }) {
   const t = useTheme();
   const { tr } = useI18n();
   const web = Platform.OS === "web";

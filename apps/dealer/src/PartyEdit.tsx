@@ -19,6 +19,9 @@ export function PartyEdit({ party, onBack, onSaved }: { party: PartyRow; onBack:
   const [limit, setLimit] = useState(party.creditLimit === null ? "" : String(party.creditLimit / 100));
   const [opening, setOpening] = useState(String(party.opening / 100));
   const [lang, setLang] = useState(party.language);
+  const [labels, setLabels] = useState<string[]>(party.extraLabels);
+  const [newLabel, setNewLabel] = useState("");
+  const [onStmt, setOnStmt] = useState(party.extraOnStatement);
   const [err, setErr] = useState("");
   const lim = limit.trim() === "" ? null : parseRupees(limit);
   const open = parseRupees(opening.replace(/^-/, ""));
@@ -32,11 +35,16 @@ export function PartyEdit({ party, onBack, onSaved }: { party: PartyRow; onBack:
       <Field label={tr("pe.nick")} nativeID="pe-nick" value={nick} onChangeText={setNick} placeholder="Santosh bhai, Naik mistri" />
       <Field label={tr("pe.limit")} nativeID="pe-limit" keyboardType="decimal-pad" value={limit} onChangeText={setLimit} />
       <Field label={tr("pe.opening")} nativeID="pe-open" keyboardType="decimal-pad" value={opening} onChangeText={setOpening} />
+      <Section title={tr("pe.extra")}>
+        <Row>{labels.map((l) => <Chip key={l} label={`${l}  ✕`} on onPress={() => setLabels(labels.filter((x) => x !== l))} />)}</Row>
+        <Row wrap={false}><Field label={tr("pe.extraNew")} nativeID="pe-extra" value={newLabel} onChangeText={setNewLabel} /><Btn label="+" disabled={!newLabel.trim() || labels.includes(newLabel.trim())} onPress={() => { setLabels([...labels, newLabel.trim()]); setNewLabel(""); }} /></Row>
+        {party.kind === "customer" && labels.length > 0 ? <Row><Chip label={(onStmt ? "☑ " : "☐ ") + tr("pe.extraStmt")} on={onStmt} onPress={() => setOnStmt(!onStmt)} /></Row> : null}
+      </Section>
       <Section title={tr("pe.lang")}><Row>{LANGS.map((l) => <Chip key={l.k} label={l.l} on={lang === l.k} onPress={() => setLang(l.k)} />)}</Row></Section>
       {err ? <Text style={{ color: t.due }}>{err}</Text> : null}
       <Row wrap={false}><Btn label={tr("common.save")} disabled={bad} onPress={async () => {
         try {
-          await updateParty(party.id, { name: name.trim(), phone: phone.trim(), nicknames: nick.split(",").map((x) => x.trim()).filter(Boolean), creditLimit: lim, opening: open!, language: lang });
+          await updateParty(party.id, { name: name.trim(), phone: phone.trim(), nicknames: nick.split(",").map((x) => x.trim()).filter(Boolean), creditLimit: lim, opening: open!, language: lang, extraLabels: labels, extraOnStatement: onStmt });
           onSaved();
         } catch (e: any) { setErr(fe(e)); }
       }} /></Row>

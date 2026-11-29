@@ -25,3 +25,4 @@ export * from "./romanize";
 export * from "./assistant";
 export * from "./ask";
 export * from "./importTable";
+export * from "./dailyBook";
