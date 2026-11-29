@@ -24,7 +24,7 @@ export function EntryDetail({ entryId, party, onBack, onEdit, onChanged }: { ent
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Text onPress={onBack} accessibilityRole="button" style={{ padding: 14, fontSize: FONT.body, color: t.accent, fontWeight: "600" }}>‹ {party.name}</Text>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 , paddingBottom: 96 }}>
         <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{tr(`type.${d.type}` as never)} · {d.date}</Text>
         {d.siteName ? <Text style={{ fontSize: FONT.body, color: t.muted }}>{tr("detail.site", { name: d.siteName ?? "" })}</Text> : null}
         {d.lines.map((l, i) => <Text key={i} style={{ fontSize: FONT.body + 1, color: t.fg }}>{l.name}: {l.qty / 1000} {l.unit} × {rupee(l.rate)} = <Text style={{ fontWeight: "700" }}>{rupee(l.total)}</Text></Text>)}

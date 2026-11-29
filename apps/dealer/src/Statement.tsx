@@ -60,7 +60,7 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Text onPress={onBack} accessibilityRole="button" style={{ padding: 14, fontSize: FONT.body, color: t.accent, fontWeight: "600" }}>‹ {party.name}</Text>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 16 , paddingBottom: 96 }}>
         <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{tr("st.title")}</Text>
         <Section title={tr("st.period")}>
           <Row>

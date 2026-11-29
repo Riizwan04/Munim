@@ -113,7 +113,7 @@ function Queue({ business, businessId, people, onDone, onBack }: { business: str
   );
   const next = (wasSent: boolean) => { if (wasSent) setSent((s) => [...s, p.id]); else setSkipped((n) => n + 1); setI(i + 1); };
   return (
-    <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 16, gap: 14 , paddingBottom: 96 }} keyboardShouldPersistTaps="handled">
       <Text onPress={onBack} style={{ fontSize: FONT.body, color: t.accent, fontWeight: "600" }}>‹ {tr("common.back")}</Text>
       <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("rem.of", { i: i + 1, n: people.length })}</Text>
       <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{p.name}</Text>

@@ -24,7 +24,7 @@ export function PartyEdit({ party, onBack, onSaved }: { party: PartyRow; onBack:
   const open = parseRupees(opening.replace(/^-/, ""));
   const bad = !name.trim() || phone.trim().length < 8 || (limit.trim() !== "" && lim === null) || open === null;
   return (
-    <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 16, gap: 16 , paddingBottom: 96 }} keyboardShouldPersistTaps="handled">
       <Text onPress={onBack} style={{ fontSize: FONT.body, color: t.accent, fontWeight: "600" }}>{tr("pe.back")}</Text>
       <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{tr("pe.title")}</Text>
       <Field label={tr("pe.name")} nativeID="pe-name" value={name} onChangeText={setName} />

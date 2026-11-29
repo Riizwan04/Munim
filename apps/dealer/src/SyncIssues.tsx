@@ -14,7 +14,7 @@ export function SyncIssues({ parties, onBack }: { parties: PartyRow[]; onBack: (
   const { items } = useOutbox();
   const [confirm, setConfirm] = useState<string | null>(null);
   return (
-    <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 16, gap: 14 }}>
+    <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 16, gap: 14 , paddingBottom: 96 }}>
       <Text onPress={onBack} accessibilityRole="button" style={{ fontSize: FONT.body, color: t.accent, fontWeight: "600" }}>{tr("sync.back")}</Text>
       <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{tr("sync.title")}</Text>
       <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("sync.note")}</Text>

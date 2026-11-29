@@ -71,8 +71,26 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
   }
 
   // ───────── ways to bring old entries in ─────────
+  type Pick = "camera" | "photos" | "pdf" | "csv";
+  const [attachOpen, setAttachOpen] = useState<null | "new" | "swap">(null);
+  const [pending, setPending] = useState<Pick | null>(null);
+  /** One of the choices in the + sheet. For a new import the customer is chosen first (unless already known); swapping the page keeps the rows. */
+  function pick(k: Pick) {
+    const mode = attachOpen; setAttachOpen(null);
+    if (mode === "swap") { void runPick(k, true); return; }
+    setPending(k);
+    if (party || newParty) void runPick(k, false); else setStep("party");
+  }
+  async function runPick(k: Pick, swap: boolean) {
+    setErr("");
+    const r = k === "camera" || k === "photos" ? await ImagePicker[k === "camera" ? "launchCameraAsync" : "launchImageLibraryAsync"]({ mediaTypes: ["images"], quality: 0.8 }) : null;
+    if (r) { if (!r.canceled && r.assets[0]?.uri) { const ph = { uri: r.assets[0].uri, kind: "image" as const }; if (swap) setPhoto(ph); else startTyping(ph); } return; }
+    if (k === "pdf") { const f = await pickWebFile("application/pdf,.pdf"); if (f) { const ph = { uri: URL.createObjectURL(f), kind: "pdf" as const }; if (swap) setPhoto(ph); else startTyping(ph); } return; }
+    if (k === "csv") { setMethod("sheet"); const f = await pickWebFile(".csv,.tsv,.txt,text/csv,text/plain"); if (f) readTable(await f.text()); else setStep("source"); return; }
+    setMethod("sheet"); setStep("source");
+  }
   const goMethod = (m: Method) => { setMethod(m); setErr(""); setInfo(""); if (m === "opening") { setOpenVals(Object.fromEntries(parties.map((p) => [p.id, p.opening ? String(p.opening / 100) : ""]))); setOpenBase(Object.fromEntries(parties.map((p) => [p.id, p.opening]))); setStep("opening"); } else if (party) setStep(m === "photo" ? "photo" : "source"); else setStep("party"); };
-  const afterParty = () => setStep(method === "photo" ? "photo" : "source");
+  const afterParty = () => { if (pending) void runPick(pending, false); else setStep("source"); };
   function startTyping(p: { uri: string; kind: "image" | "pdf" }) { setPhoto(p); setShowPhoto(true); setPage({ rows: [{}], year: new Date().getFullYear() }); setStep("review"); }
   async function pickImage(camera: boolean) {
     setErr("");
@@ -134,15 +152,16 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
       <Text style={{ fontSize: 22, color: t.muted }}>›</Text>
     </Pressable>
   );
+  const sheet = attachOpen ? <AttachSheet swap={attachOpen === "swap"} onPick={pick} onClose={() => setAttachOpen(null)} /> : null;
   if (step === "hub") return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>{head}
       <ScrollView contentContainerStyle={body}>
         <Text style={{ fontSize: FONT.body, color: t.muted }}>{tr("im2.hubSub")}</Text>
-        {tile("📷", tr("im2.mPhoto"), tr("im2.mPhotoSub"), () => goMethod("photo"))}
-        {tile("📄", tr("im2.mSheet"), tr("im2.mSheetSub"), () => goMethod("sheet"))}
+        {tile("➕", tr("im2.attach"), tr("im2.attachSub"), () => setAttachOpen("new"))}
         {tile("💰", tr("im2.mOpening"), tr("im2.mOpeningSub"), () => goMethod("opening"))}
         {tile("✨", tr("im2.mScan"), tr("im2.mScanSub"), () => goMethod("scan"), !SCAN_ON)}
       </ScrollView>
+      {sheet}
     </View>
   );
 
@@ -155,19 +174,6 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
         {info ? <Text style={{ fontSize: FONT.body, color: t.paid, fontWeight: "700" }}>{info}</Text> : null}
         {err ? <Text style={{ color: t.due }}>{err}</Text> : null}
         <Row wrap={false}><Btn label={busy ? "…" : tr("im2.openSave")} disabled={busy} onPress={saveOpening} /></Row>
-      </ScrollView>
-    </View>
-  );
-
-  if (step === "photo") return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>{head}
-      <ScrollView contentContainerStyle={body}>
-        <Text style={{ fontFamily: HEAD, fontSize: FONT.title - 4, color: t.fg }}>{party?.name ?? newParty?.name}</Text>
-        <Text style={{ fontSize: FONT.body, color: t.muted }}>{tr("im2.photoHint")}</Text>
-        <Row wrap={false}><Btn label={tr("im2.choosePhoto")} onPress={() => pickImage(false)} /></Row>
-        <Row wrap={false}><Btn kind="ghost" label={tr("im2.takePhoto")} onPress={() => pickImage(true)} /></Row>
-        {Platform.OS === "web" ? <Row wrap={false}><Btn kind="ghost" label={tr("im2.choosePdf")} onPress={pickPdf} /></Row> : null}
-        {err ? <Text style={{ color: t.due }}>{err}</Text> : null}
       </ScrollView>
     </View>
   );
@@ -240,6 +246,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
         <View style={{ borderBottomWidth: 2, borderColor: t.ink, backgroundColor: t.surface }} testID="photo-pane">
           <View style={{ flexDirection: "row", gap: 8, padding: 8, alignItems: "center" }}>
             <Chip label={showPhoto ? tr("im2.hidePhoto") : tr("im2.showPhoto")} on={showPhoto} onPress={() => setShowPhoto(!showPhoto)} />
+            <Chip label={"➕ " + tr("im2.changePage")} onPress={() => setAttachOpen("swap")} />
             {showPhoto ? <Chip label={tr("im2.bigger")} onPress={() => setPhotoH(Math.min(560, photoH + 120))} /> : null}
             {showPhoto ? <Chip label={tr("im2.smaller")} onPress={() => setPhotoH(Math.max(140, photoH - 120))} /> : null}
           </View>
@@ -314,6 +321,36 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
         {!prepared!.ready && <Text style={{ fontSize: FONT.body, color: t.due }}>{tr("im.fixFirst")}</Text>}
         <Row wrap={false}><Btn label={tr("im.importBtn", { n: toImport.length })} disabled={!canImport} onPress={run} /></Row>
       </ScrollView>
+      {sheet}
+    </View>
+  );
+}
+
+/**
+ * The "+" sheet, like a chat app's attach menu: round icons for Camera, Photos, PDF, Spreadsheet and Paste.
+ * Camera takes the picture right here; Photos is the gallery; PDF and Spreadsheet are files.
+ */
+function AttachSheet({ swap, onPick, onClose }: { swap: boolean; onPick: (k: "camera" | "photos" | "pdf" | "csv") => void; onClose: () => void }) {
+  const t = useTheme();
+  const { tr } = useI18n();
+  const web = Platform.OS === "web";
+  const items: { k: "camera" | "photos" | "pdf" | "csv"; icon: string; label: string; bg: string }[] = [
+    { k: "camera", icon: "📷", label: tr("im2.sheetCamera"), bg: "#37474f" },
+    { k: "photos", icon: "🖼", label: tr("im2.sheetPhotos"), bg: "#1f7aff" },
+    ...(web ? [{ k: "pdf" as const, icon: "📄", label: tr("im2.sheetDoc"), bg: "#0a98e0" }] : []),
+    ...(swap || !web ? [] : [{ k: "csv" as const, icon: "📊", label: tr("im2.sheetSheet"), bg: "#1d9e5a" }]),
+  ];
+  return (
+    <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, justifyContent: "flex-end", zIndex: 60 }} testID="attach-sheet">
+      <Pressable onPress={onClose} accessibilityLabel="close" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.4)" }} />
+      <View style={{ backgroundColor: t.surface, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, paddingBottom: 28, flexDirection: "row", flexWrap: "wrap", gap: 18, justifyContent: "flex-start" }}>
+        {items.map((i) => (
+          <Pressable key={i.k} onPress={() => onPick(i.k)} accessibilityRole="button" accessibilityLabel={i.label} testID={`attach-${i.k}`} style={{ width: "21%", alignItems: "center", gap: 8 }}>
+            <View style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: i.bg, alignItems: "center", justifyContent: "center" }}><Text style={{ fontSize: 28 }}>{i.icon}</Text></View>
+            <Text style={{ fontSize: 13, color: t.fg, fontWeight: "600", textAlign: "center" }} numberOfLines={1}>{i.label}</Text>
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }

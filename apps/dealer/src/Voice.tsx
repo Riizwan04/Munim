@@ -36,7 +36,7 @@ export function Voice({ onResolved, onCancel }: { onResolved: (entries: Resolved
           <Text style={{ fontSize: FONT.body, color: t.accent, fontWeight: "600" }}>{tr("add.closeX")}</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 16 , paddingBottom: 96 }} keyboardShouldPersistTaps="handled">
         <Text style={{ fontSize: FONT.body, color: t.muted }}>{ta("voice.intro")}</Text>
         <TextInput nativeID="utterance" multiline value={text} onChangeText={(v) => { setText(v); setErr(""); }} placeholder={ta("voice.placeholder")}
           placeholderTextColor={t.muted} style={{ minHeight: 120, textAlignVertical: "top", borderWidth: 2, borderColor: t.line, backgroundColor: t.surface, color: t.fg, borderRadius: 12, padding: 14, fontSize: FONT.body + 2 }} />

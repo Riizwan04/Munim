@@ -148,7 +148,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
           <Text style={{ fontSize: FONT.body, color: t.accent, fontWeight: "600" }}>{tr("add.closeX")}</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 20 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 20 , paddingBottom: 96 }} keyboardShouldPersistTaps="handled">
         {err ? <Text style={{ color: t.due, fontSize: FONT.body }}>{err}</Text> : null}
 
         {prefill && !review && (

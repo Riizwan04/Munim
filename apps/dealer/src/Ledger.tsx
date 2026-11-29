@@ -53,7 +53,7 @@ export function Ledger({ party, onBack, onAdd, onOpen, onEditParty, onStatement,
         </Pressable>
       </View>
       {err ? <Text style={{ color: t.due, padding: 16 }}>{err}</Text> : !rows ? <ActivityIndicator style={{ marginTop: 40 }} /> : (
-        <ScrollView contentContainerStyle={{ padding: 12 }}>
+        <ScrollView contentContainerStyle={{ padding: 12 , paddingBottom: 96 }}>
           <View style={{ backgroundColor: t.surface, borderRadius: 14, overflow: "hidden", borderWidth: 1, borderColor: t.line }}>
             <View style={{ flexDirection: "row", borderBottomWidth: 2, borderColor: t.ink }}>
               <View style={cell(W.date)}><Text style={txt(t.muted, true, 12)}>{tr("col.date")}</Text></View>
