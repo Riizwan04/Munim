@@ -2,14 +2,14 @@ import { allocatePayments } from "./allocation";
 import { entryEffect, partyBalance } from "./ledger";
 import { formatINR, type Paise } from "./money";
 import { lineText } from "./statement";
-import type { Entry } from "./types";
+import type { Entry, PartyKind } from "./types";
 
 /**
  * Business reports (FR-70/72). Pure functions: the same numbers feed the screen, the shared text, the CSV and the PDF.
  * Only active entries count; replaced (edited) and cancelled versions never do.
  */
 export interface ReportInput {
-  parties: { id: string; name: string; opening: Paise }[];
+  parties: { id: string; name: string; opening: Paise; kind?: PartyKind }[];
   entries: (Entry & { createdOrder?: number })[];
   materials: Record<string, { name: string; category?: string | null }>;
   sites: Record<string, string>;
@@ -20,7 +20,9 @@ export interface MaterialRow { materialId: string; name: string; category: strin
 export interface PartyRowR { partyId: string; name: string; sales: Paise; collections: Paise; balance: Paise }
 export interface SiteRow { partyId: string; partyName: string; siteId: string | null; siteName: string; sales: Paise }
 export interface AgingRow { partyId: string; name: string; b0: Paise; b31: Paise; b61: Paise; b90: Paise; total: Paise }
-export interface Report { from?: string; to: string; summary: Summary; byMaterial: MaterialRow[]; byParty: PartyRowR[]; bySite: SiteRow[]; aging: AgingRow[] }
+/** The supplier side ("you'll give"): what was bought, what was paid, what is still owed. */
+export interface SupplierSide { purchases: Paise; paidOut: Paise; returns: Paise; discounts: Paise; charges: Paise; payable: Paise; byParty: { partyId: string; name: string; purchases: Paise; paidOut: Paise; balance: Paise }[]; byMaterial: MaterialRow[] }
+export interface Report { from?: string; to: string; summary: Summary; byMaterial: MaterialRow[]; byParty: PartyRowR[]; bySite: SiteRow[]; aging: AgingRow[]; suppliers: SupplierSide }
 
 const inRange = (d: string, from: string | undefined, to: string) => (!from || d >= from) && d <= to;
 const lineAmount = (q: number, r: number, gst?: number) => {
@@ -32,14 +34,33 @@ const daysBetween = (a: string, b: string) => Math.floor((Date.parse(`${b}T00:00
 export function buildReport(inp: ReportInput): Report {
   const active = inp.entries.filter((e) => e.status === "active" && e.date <= inp.to);
   const pName = Object.fromEntries(inp.parties.map((p) => [p.id, p.name]));
+  const kindOf = Object.fromEntries(inp.parties.map((p) => [p.id, p.kind ?? "customer"])) as Record<string, PartyKind>;
+  const sup: SupplierSide = { purchases: 0, paidOut: 0, returns: 0, discounts: 0, charges: 0, payable: 0, byParty: [], byMaterial: [] };
+  const supParty = new Map(inp.parties.filter((p) => p.kind === "supplier").map((p) => [p.id, { partyId: p.id, name: p.name, purchases: 0, paidOut: 0, balance: 0 }]));
+  const supMat = new Map<string, MaterialRow>();
   const summary: Summary = { sales: 0, returns: 0, charges: 0, discounts: 0, collections: 0, netChange: 0, receivable: 0 };
   const mat = new Map<string, MaterialRow>();
-  const party = new Map<string, PartyRowR>(inp.parties.map((p) => [p.id, { partyId: p.id, name: p.name, sales: 0, collections: 0, balance: 0 }]));
+  const party = new Map<string, PartyRowR>(inp.parties.filter((p) => p.kind !== "supplier").map((p) => [p.id, { partyId: p.id, name: p.name, sales: 0, collections: 0, balance: 0 }]));
   const site = new Map<string, SiteRow>();
 
   for (const e of active) {
     if (!inRange(e.date, inp.from, inp.to)) continue;
     const eff = entryEffect(e);
+    if (kindOf[e.partyId] === "supplier") {
+      const sp = supParty.get(e.partyId);
+      if (e.type === "purchase") {
+        sup.purchases += eff; if (sp) sp.purchases += eff;
+        for (const l of e.lines ?? []) {
+          const m = inp.materials[l.materialId];
+          const row = supMat.get(l.materialId) ?? { materialId: l.materialId, name: m?.name ?? "?", category: m?.category ?? "", qtyByUnit: {}, amount: 0 };
+          row.qtyByUnit[l.unit] = (row.qtyByUnit[l.unit] ?? 0) + l.quantity; row.amount += lineAmount(l.quantity, l.rate, l.gstBp); supMat.set(l.materialId, row);
+        }
+      } else if (e.type === "payment_out" && eff < 0) { sup.paidOut += -eff; if (sp) sp.paidOut += -eff; }
+      else if (e.type === "return") sup.returns += -eff;
+      else if (e.type === "discount") sup.discounts += -eff;
+      else if (e.type === "charge") sup.charges += eff;
+      continue;
+    }
     const pr = party.get(e.partyId);
     if (e.type === "sale") {
       summary.sales += eff;
@@ -63,6 +84,12 @@ export function buildReport(inp: ReportInput): Report {
 
   const aging: AgingRow[] = [];
   for (const p of inp.parties) {
+    if (p.kind === "supplier") {
+      const bal = partyBalance(p.opening, active.filter((e) => e.partyId === p.id));
+      const sp = supParty.get(p.id); if (sp) sp.balance = bal;
+      sup.payable += Math.max(bal, 0);
+      continue;
+    }
     const mine = active.filter((e) => e.partyId === p.id);
     const bal = partyBalance(p.opening, mine);
     party.get(p.id)!.balance = bal;
@@ -85,6 +112,7 @@ export function buildReport(inp: ReportInput): Report {
     byParty: [...party.values()].filter((p) => p.sales || p.collections || p.balance).sort((a, b) => b.balance - a.balance),
     bySite: [...site.values()].sort((a, b) => b.sales - a.sales),
     aging,
+    suppliers: { ...sup, byParty: [...supParty.values()].filter((p) => p.purchases || p.paidOut || p.balance).sort((a, b) => b.balance - a.balance), byMaterial: [...supMat.values()].sort((a, b) => b.amount - a.amount) },
   };
 }
 

@@ -1,9 +1,10 @@
 import { createElement, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { IMPORT_TEMPLATE, checkText, formatINR, parseScanJson, partyIn, prepareImport, rupeesToPaise, tableToPage, tokenize, type MaterialRef, type PreparedImport, type ScannedPage, type ScannedRow } from "@munim/ledger-core";
+import { IMPORT_TEMPLATE, forSide, checkText, formatINR, parseScanJson, partyIn, prepareImport, rupeesToPaise, tableToPage, tokenize, type MaterialRef, type PreparedImport, type ScannedPage, type ScannedRow } from "@munim/ledger-core";
 import { createPartyWithOpening, loadImportContext, saveEntry, saveMaterial, scanPagePhoto, setOpeningBalance, type PartyRow } from "./data";
 import { shareText } from "./share";
+import { pickWebFile } from "./files";
 import { localToday } from "./dates";
 import { useI18n, type Key } from "./i18n";
 import { rupee } from "./money";
@@ -14,8 +15,6 @@ import { Btn, Chip, Field, Row, Section } from "./ui";
 const SCAN_ON = process.env.EXPO_PUBLIC_SCAN_FUNCTION === "1";
 type Step = "hub" | "photo" | "opening" | "party" | "source" | "review" | "running" | "done";
 type Method = "photo" | "sheet" | "scan" | "opening";
-/** A file picked in the browser (photo, PDF, CSV). Native phones use the photo library for pictures. */
-const pickWebFile = (accept: string) => new Promise<File | null>((res) => { if (Platform.OS !== "web" || typeof document === "undefined") return res(null); const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.onchange = () => res(i.files?.[0] ?? null); i.click(); });
 const MODES = ["cash", "upi", "cheque", "bank"] as const;
 const KINDS = ["sale", "payment", "charge", "discount", "return"] as const;
 
@@ -130,7 +129,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
       if (!pid && newParty) pid = await createPartyWithOpening(businessId, newParty.name.trim(), newParty.phone.trim(), rupeesToPaise(page.openingBalance ?? 0));
       for (let k = 0; k < toImport.length; k++) {
         setProgress({ i: k + 1, n: toImport.length });
-        try { await saveEntry({ ...toImport[k]!.payload!, party_id: pid! }); ok++; }
+        try { const pl = toImport[k]!.payload!; await saveEntry({ ...pl, type: forSide(pl.type, party?.kind), party_id: pid! }); ok++; } // goods from a supplier are purchases, money to them is payments made
         catch (e: any) { setResult({ ok, failedAt: k + 1, error: fe(e) }); setStep("done"); onDone(); return; }
       }
       setResult({ ok }); setStep("done"); onDone();
@@ -168,7 +167,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty }: {
     <View style={{ flex: 1, backgroundColor: t.bg }}>{head}
       <ScrollView contentContainerStyle={body} keyboardShouldPersistTaps="handled">
         <Text style={{ fontFamily: HEAD, fontSize: FONT.title - 2, color: t.ink }}>{tr("im2.openTitle")}</Text>
-        {parties.map((p) => <Field key={p.id} label={p.name} nativeID={`ob-${p.id}`} keyboardType="decimal-pad" value={openVals[p.id] ?? ""} onChangeText={(v) => setOpenVals({ ...openVals, [p.id]: v })} placeholder="0" />)}
+        {parties.map((p) => <Field key={p.id} label={p.kind === "supplier" ? `${p.name} · ${tr("side.suppliers")}` : p.name} nativeID={`ob-${p.id}`} keyboardType="decimal-pad" value={openVals[p.id] ?? ""} onChangeText={(v) => setOpenVals({ ...openVals, [p.id]: v })} placeholder="0" />)}
         {info ? <Text style={{ fontSize: FONT.body, color: t.paid, fontWeight: "700" }}>{info}</Text> : null}
         {err ? <Text style={{ color: t.due }}>{err}</Text> : null}
         <Row wrap={false}><Btn label={busy ? "…" : tr("im2.openSave")} disabled={busy} onPress={saveOpening} /></Row>

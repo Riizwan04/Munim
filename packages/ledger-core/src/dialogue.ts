@@ -8,9 +8,9 @@ import type { Paise } from "./money";
 import { rateLooksUnusual, suggestRate } from "./rates";
 import { dateToSpeech, qtyToSpeech, rupeesToSpeech, spellAcronyms, unitToSpeech, modeToSpeech, type SpeakLang } from "./speak";
 import { hasToken, isDevanagari } from "./phonetic";
-import { hasQuestionWord, lastPayment, lastPurchase, parseSpokenDate, partyIn, routeCommand, stripWakeWord, topDue, totalDue, type AssistantAction, type Command, type Overview } from "./assistant";
+import { hasQuestionWord, lastPayment, lastPurchase, parseSpokenDate, partyIn, routeCommand, stripWakeWord, topDue, topOwe, totalDue, totalOwe, type AssistantAction, type Command, type Overview } from "./assistant";
 import { scanNumbers, tokenize } from "./spoken";
-import type { Entry, EntryType, PaymentMode } from "./types";
+import { HAS_LINES, IS_PAYMENT, type Entry, type EntryType, type PaymentMode } from "./types";
 import { heuristicUnderstand, normalizeUnit, resolveUtterance, unitOf, type ParsedUtterance, type PartyRef, type Question, type UnderstandContext } from "./understand";
 
 /**
@@ -112,7 +112,7 @@ export class Dialogue {
   savedEntry(): Output {
     const card = this.lastCard;
     if (card) {
-      this.session.set(card.partyId, (this.session.get(card.partyId) ?? 0) + (card.type === "payment" || card.type === "discount" || card.type === "return" ? -card.total : card.total));
+      this.session.set(card.partyId, (this.session.get(card.partyId) ?? 0) + (card.type === "payment" || card.type === "payment_out" || card.type === "discount" || card.type === "return" ? -card.total : card.total));
     }
     for (const nm of card?.payload.new_materials ?? []) { const m = this.ctx.materials.find((x) => x.id === nm.id); if (m) delete m.isNew; } // now in the shop's list
     this.saved++;
@@ -187,7 +187,7 @@ export class Dialogue {
     if (!s.partyId) return s.unknownParty ? { kind: "unknownParty", spoken: s.unknownParty } : { kind: "party", spoken: s.spoken.party, options: s.partyOptions };
     const party = this.ctx.parties.find((p) => p.id === s.partyId)!;
     if (s.siteId === undefined) return { kind: "site", spoken: s.spoken.site ?? "", options: party.sites };
-    if (s.type === "sale" || s.type === "return") {
+    if (HAS_LINES(s.type)) {
       if (s.lines.length === 0) return { kind: "material", line: 0, spoken: "", options: [] };
       for (let i = 0; i < s.lines.length; i++) {
         const l = s.lines[i]!;
@@ -201,7 +201,7 @@ export class Dialogue {
     } else {
       const a = parseRupees(s.amount);
       if (a === null || a <= 0) return { kind: "amount" };
-      if (s.type === "payment" && !s.mode) return { kind: "mode" };
+      if (IS_PAYMENT(s.type) && !s.mode) return { kind: "mode" };
     }
     return null;
   }
@@ -292,12 +292,12 @@ export class Dialogue {
     const party = this.ctx.parties.find((p) => p.id === s.partyId)!;
     const info = this.ctx.partyInfo(party.id);
     const site = s.siteId ? party.sites.find((x) => x.id === s.siteId)?.name : undefined;
-    const draft = buildDraft({ businessId: this.ctx.businessId, partyId: party.id, siteId: s.siteId ?? null, type: s.type, date: s.date ?? this.ctx.today, lines: s.type === "sale" || s.type === "return" ? s.lines : [], amount: s.amount, paymentMode: s.mode, source: "voice" }, this.ctx.materials);
+    const draft = buildDraft({ businessId: this.ctx.businessId, partyId: party.id, siteId: s.siteId ?? null, type: s.type, date: s.date ?? this.ctx.today, lines: HAS_LINES(s.type) ? s.lines : [], amount: s.amount, paymentMode: s.mode, source: "voice" }, this.ctx.materials);
     if (!draft.payload) { s.fails++; this.phase = "idle"; return this.outManual([{ key: "v.useTap" }]); }
     const entries = this.ctx.partyEntries(party.id);
     const oldBalance = partyBalance(info.opening, entries) + (this.session.get(party.id) ?? 0);
     const p = draft.payload;
-    const eff = entryEffect({ id: "new", partyId: party.id, type: p.type, date: p.entry_date, status: "active", amount: p.type === "sale" || p.type === "return" ? undefined : p.amount, paymentMode: p.payment_mode ?? undefined, lines: p.lines.map((l) => ({ materialId: l.material_id, quantity: l.quantity, unit: l.unit, rate: l.rate })) });
+    const eff = entryEffect({ id: "new", partyId: party.id, type: p.type, date: p.entry_date, status: "active", amount: HAS_LINES(p.type) ? undefined : p.amount, paymentMode: p.payment_mode ?? undefined, lines: p.lines.map((l) => ({ materialId: l.material_id, quantity: l.quantity, unit: l.unit, rate: l.rate })) });
     const newBalance = oldBalance + eff;
     const lines: CardLine[] = p.lines.map((l) => { const m = this.ctx.materials.find((x) => x.id === l.material_id); return { name: m?.name ?? "?", qty: l.quantity, unit: l.unit, rate: l.rate, total: l.line_total, isNew: m?.isNew || undefined }; });
     const fresh = new Map<string, NonNullable<EntryPayload["new_materials"]>[number]>();
@@ -307,7 +307,7 @@ export class Dialogue {
     const warnings: string[] = []; const warnSay: Say[] = [];
     const cl = creditLimitWarning({ currentBalance: oldBalance, newEntryEffect: eff, creditLimit: info.creditLimit });
     if (cl.exceeded) { warnings.push("credit"); warnSay.push({ key: "v.creditWarn" }); }
-    if (s.type === "sale") s.lines.forEach((l) => {
+    if (s.type === "sale" || s.type === "purchase") s.lines.forEach((l) => {
       const sug = suggestRate({ entries, partyId: party.id, materialId: l.materialId! });
       const r = parseRupees(l.rate);
       if (sug && r !== null && rateLooksUnusual(r, sug)) { warnings.push("rate"); if (!warnSay.some((w) => w.key === "v.checkRate")) warnSay.push({ key: "v.checkRate" }); }
@@ -319,10 +319,10 @@ export class Dialogue {
     const siteSay: SayVar = site ? { say: { key: "v.atSite", vars: { site } } } : "";
     const base = { party: sayName(party), site: siteSay, total: { rupees: draft.total }, old: { rupees: oldBalance }, new: { rupees: newBalance } };
     let main: Say;
-    if (s.type === "sale" || s.type === "return") {
-      main = { key: s.type === "sale" ? "v.readSale" : "v.readReturn", vars: { ...base, lines: { say: { key: "v.lines", vars: { items: { list: [] } } } } } };
+    if (HAS_LINES(s.type)) {
+      main = { key: s.type === "sale" ? "v.readSale" : s.type === "purchase" ? "v.readPurchase" : "v.readReturn", vars: { ...base, lines: { say: { key: "v.lines", vars: { items: { list: [] } } } } } };
       main.vars!.lines = { say: { key: "v.joined", vars: { parts: { list: lines.map((l) => ({ name: `${l.name}|${l.qty}|${l.unit}|${l.rate}` })) } } } };
-    } else if (s.type === "payment") main = { key: "v.readPayment", vars: { party: sayName(party), amount: { rupees: draft.total }, mode: { mode: s.mode! }, old: base.old, new: base.new } };
+    } else if (IS_PAYMENT(s.type)) main = { key: s.type === "payment" ? "v.readPayment" : "v.readPayOut", vars: { party: sayName(party), amount: { rupees: draft.total }, mode: { mode: s.mode! }, old: base.old, new: base.new } };
     else main = { key: "v.readFlat", vars: { kind: { say: { key: s.type === "charge" ? "v.kindCharge" : "v.kindDiscount" } }, party: sayName(party), amount: { rupees: draft.total }, old: base.old, new: base.new } };
     const newNote: Say[] = lines.filter((l) => l.isNew).slice(0, 1).map((l) => ({ key: "v.newItemNote", vars: { name: l.name } }));
     const dateNote: Say[] = p.entry_date !== this.ctx.today ? [{ key: "v.dateNote", vars: { date: { date: p.entry_date } } }] : [];
@@ -349,7 +349,7 @@ export class Dialogue {
     const RATE = ["rate", "bhav", "bhaav", "daam", "price", "per", "bhaw", "भाव", "दर", "रेट", "दाम", "कीमत"];
     const AMT = ["amount", "rakam", "paisa", "total", "रकम", "पैसा", "रक्कम"];
     const hasRate = toks.some((w) => RATE.includes(w)), hasAmt = toks.some((w) => AMT.includes(w));
-    if (s.type === "sale" || s.type === "return") {
+    if (HAS_LINES(s.type)) {
       let idx = s.lines.length === 1 ? 0 : -1;
       if (idx === -1) for (let i = 0; i < s.lines.length; i++) { const m = this.ctx.materials.find((x) => x.id === s.lines[i]!.materialId); if (m && [m.name, ...m.localNames].some((n) => tokenize(n).every((w) => hasToken(toks, w)))) { idx = i; break; } }
       if (idx === -1) return null;
@@ -379,7 +379,7 @@ export class Dialogue {
       case "goto": return act({ kind: "goto", screen: cmd.screen }, { key: "c.goto", vars: { screen: { say: { key: `n.${cmd.screen}` } } } });
       case "open": { const p = this.partyRef(cmd.partyId)!; return act({ kind: "open", partyId: p.id }, { key: "c.opening", vars: { name: sayName(p) } }); }
       case "remind": { const p = this.partyRef(cmd.partyId)!; return act({ kind: "remind", partyId: p.id }, { key: "c.remind", vars: { party: sayName(p) } }); }
-      case "newParty": return act({ kind: "newParty", name: cmd.name, phone: cmd.phone }, { key: "c.newParty" });
+      case "newParty": return act({ kind: "newParty", name: cmd.name, phone: cmd.phone, party: cmd.party }, { key: "c.newParty" });
       case "query": this.phase = "await_more"; return this.out([this.answer(cmd)], true);
     }
   }
@@ -409,10 +409,12 @@ export class Dialogue {
 
   /** The answer to a question about the books, built from the ledger (never guessed). */
   private answer(cmd: Extract<Command, { kind: "query" }>): Say {
-    if (cmd.q === "totalDue" || cmd.q === "topDue" || cmd.q === "today") {
+    if (cmd.q === "totalDue" || cmd.q === "topDue" || cmd.q === "today" || cmd.q === "totalOwe" || cmd.q === "topOwe") {
       const o = this.ctx.overview?.();
       if (!o) return { key: "a.unknown" };
       if (cmd.q === "today") return { key: "a.today", vars: { sales: { rupees: o.todaySales }, coll: { rupees: o.todayCollections } } };
+      if (cmd.q === "totalOwe") { const t = totalOwe(o); return t.n ? { key: "a.totalOwe", vars: { amount: { rupees: t.total }, n: t.n } } : { key: "a.nobodyOwed" }; }
+      if (cmd.q === "topOwe") { const top = topOwe(o)[0]; if (!top) return { key: "a.nobodyOwed" }; const p = this.partyRef(top.id); return { key: "a.topOwe", vars: { party: p ? sayName(p) : top.name, amount: { rupees: top.balance } } }; }
       if (cmd.q === "totalDue") { const t = totalDue(o); return { key: "a.totalDue", vars: { amount: { rupees: t.total }, n: t.n } }; }
       const top = topDue(o)[0];
       if (!top) return { key: "a.nobodyOwes" };
@@ -423,15 +425,16 @@ export class Dialogue {
     const p = this.partyRef(pc.partyId)!; const party = sayName(p);
     const info = this.ctx.partyInfo(p.id); const entries = this.ctx.partyEntries(p.id);
     const matName = (id: string) => this.ctx.materials.find((m) => m.id === id)?.name ?? "?";
+    const sup = p.kind === "supplier";
     switch (pc.q) {
-      case "balance": { const bal = partyBalance(info.opening, entries); return bal > 0 ? { key: "a.balance", vars: { party, amount: { rupees: bal } } } : bal < 0 ? { key: "a.balanceAdvance", vars: { party, amount: { rupees: -bal } } } : { key: "a.balanceClear", vars: { party } }; }
-      case "lastPayment": { const lp = lastPayment(entries); return !lp ? { key: "a.noPayment", vars: { party } } : lp.mode ? { key: "a.lastPaymentMode", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount }, mode: { mode: lp.mode } } } : { key: "a.lastPayment", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount } } }; }
-      case "lastPurchase": { const lp = lastPurchase(entries, matName); return !lp ? { key: "a.noPurchase", vars: { party } } : { key: "a.lastPurchase", vars: { party, date: { date: lp.date }, items: { list: lp.items.map((n) => ({ name: n })) }, amount: { rupees: lp.total } } }; }
+      case "balance": { const bal = partyBalance(info.opening, entries); if (sup) return bal > 0 ? { key: "a.owe", vars: { party, amount: { rupees: bal } } } : bal < 0 ? { key: "a.oweAdvance", vars: { party, amount: { rupees: -bal } } } : { key: "a.oweClear", vars: { party } }; return bal > 0 ? { key: "a.balance", vars: { party, amount: { rupees: bal } } } : bal < 0 ? { key: "a.balanceAdvance", vars: { party, amount: { rupees: -bal } } } : { key: "a.balanceClear", vars: { party } }; }
+      case "lastPayment": { const lp = lastPayment(entries); if (sup) return !lp ? { key: "a.noPaid", vars: { party } } : lp.mode ? { key: "a.lastPaidMode", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount }, mode: { mode: lp.mode } } } : { key: "a.lastPaid", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount } } }; return !lp ? { key: "a.noPayment", vars: { party } } : lp.mode ? { key: "a.lastPaymentMode", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount }, mode: { mode: lp.mode } } } : { key: "a.lastPayment", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount } } }; }
+      case "lastPurchase": { const lp = lastPurchase(entries, matName); if (sup) return !lp ? { key: "a.noBought", vars: { party } } : { key: "a.lastBought", vars: { party, date: { date: lp.date }, items: { list: lp.items.map((n) => ({ name: n })) }, amount: { rupees: lp.total } } }; return !lp ? { key: "a.noPurchase", vars: { party } } : { key: "a.lastPurchase", vars: { party, date: { date: lp.date }, items: { list: lp.items.map((n) => ({ name: n })) }, amount: { rupees: lp.total } } }; }
       case "lastRate": {
         let best: { date: string; rate: Paise; unit: string; id: string } | undefined;
-        for (const e of entries) if (e.status === "active" && e.type === "sale") for (const l of e.lines ?? []) if (l.materialId === (pc as { materialId: string }).materialId && (!best || e.date > best.date || (e.date === best.date && e.id > best.id))) best = { date: e.date, rate: l.rate, unit: l.unit, id: e.id };
+        for (const e of entries) if (e.status === "active" && (e.type === "sale" || e.type === "purchase")) for (const l of e.lines ?? []) if (l.materialId === (pc as { materialId: string }).materialId && (!best || e.date > best.date || (e.date === best.date && e.id > best.id))) best = { date: e.date, rate: l.rate, unit: l.unit, id: e.id };
         const m = this.ctx.materials.find((x) => x.id === (pc as { materialId: string }).materialId)!;
-        return best ? { key: "a.lastRate", vars: { party, item: matName(m.id), rate: { rupees: best.rate }, unit: { unit: best.unit }, date: { date: best.date } } } : { key: "a.noRate", vars: { party, item: matName(m.id) } };
+        return best ? { key: sup ? "a.lastBuyRate" : "a.lastRate", vars: { party, item: matName(m.id), rate: { rupees: best.rate }, unit: { unit: best.unit }, date: { date: best.date } } } : { key: "a.noRate", vars: { party, item: matName(m.id) } };
       }
     }
   }

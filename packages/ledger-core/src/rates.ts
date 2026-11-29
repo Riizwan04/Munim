@@ -19,7 +19,7 @@ export interface RateSuggestion {
 export function lastRateForParty(entries: Entry[], partyId: string, materialId: string): RateSuggestion | undefined {
   let best: { rate: Paise; date: string; id: string } | undefined;
   for (const e of entries) {
-    if (e.partyId !== partyId || e.type !== "sale" || e.status === "cancelled") continue;
+    if (e.partyId !== partyId || (e.type !== "sale" && e.type !== "purchase") || e.status === "cancelled") continue;
     for (const l of e.lines ?? []) {
       if (l.materialId !== materialId) continue;
       if (!best || e.date > best.date || (e.date === best.date && e.id > best.id)) {

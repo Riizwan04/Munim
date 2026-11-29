@@ -18,7 +18,7 @@ export interface ParsedEntry {
 }
 export interface ParsedUtterance { entries: ParsedEntry[]; language?: "hi" | "mr" | "en" }
 
-export interface PartyRef { id: string; name: string; nicknames: string[]; sites: { id: string; name: string }[] }
+export interface PartyRef { id: string; name: string; nicknames: string[]; sites: { id: string; name: string }[]; /** customer (you'll get) or supplier (you'll give); customers when not said */ kind?: "customer" | "supplier" }
 export interface UnderstandContext { parties: PartyRef[]; materials: MaterialRef[]; /** the customer whose page is open: used when no party is named */ currentPartyId?: string }
 
 export type Question =
@@ -74,6 +74,8 @@ export const unitOf = (token: string): string | undefined => {
 export const normalizeUnit = (u: string) => unitOf(u.toLowerCase()) ?? u.toLowerCase();
 
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
+/** A supplier is on the "you'll give" side: goods from them are a purchase and money to them is a payment made. */
+export const forSide = (t: EntryType, kind?: "customer" | "supplier"): EntryType => (kind === "supplier" ? (t === "sale" ? "purchase" : t === "payment" ? "payment_out" : t) : t);
 
 /** "एसीसी सीमेंट" romanises to "ACC cement": the saved item of that name, if there is one. */
 function sameNameItem(text: string, materials: MaterialRef[]): MaterialRef | undefined {
@@ -150,7 +152,7 @@ export function resolveUtterance(parsed: ParsedUtterance, ctx: UnderstandContext
       if (e.intent === "payment" && !e.paymentMode) questions.push({ kind: "mode" });
     }
     return {
-      type: e.intent, partyId: party?.id, siteId, lines, amount: e.amount === undefined ? "" : fmt(e.amount),
+      type: forSide(e.intent, party?.kind), partyId: party?.id, siteId, lines, amount: e.amount === undefined ? "" : fmt(e.amount),
       paymentMode: e.intent === "payment" ? (e.paymentMode ?? null) : null, questions, newItems,
     };
   });

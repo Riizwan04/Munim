@@ -35,19 +35,21 @@ export function Ledger({ party, onBack, onAdd, onOpen, onEditParty, onStatement,
           </View>
         </Pressable>
         <View>
-          <Text style={{ fontSize: 13, color: t.heroFg, opacity: 0.85 }}>{tr("ledger.balanceDue")}</Text>
+          <Text style={{ fontSize: 13, color: t.heroFg, opacity: 0.85 }}>{party.kind === "supplier" ? tr("ledger.youOwe") : tr("ledger.balanceDue")}</Text>
           <Text style={{ fontFamily: HEAD, fontSize: 36, lineHeight: 42, color: t.heroFg }} testID="ledger-total">{rupee(total)}</Text>
         </View>
       </View>
       <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 }}>
-        {party.balance > 0 && (
+        {party.kind === "customer" && party.balance > 0 && (
           <Pressable onPress={onRemind} accessibilityRole="button" style={{ flex: 1, minHeight: 46, justifyContent: "center", alignItems: "center", borderRadius: 23, borderWidth: 1.5, borderColor: t.due }}>
             <Text style={{ fontSize: FONT.small, color: t.due, fontWeight: "700" }}>{tr("ledger.remind")}</Text>
           </Pressable>
         )}
-        <Pressable onPress={onStatement} accessibilityRole="button" style={{ flex: 1, minHeight: 46, justifyContent: "center", alignItems: "center", borderRadius: 23, borderWidth: 1.5, borderColor: t.accent }}>
-          <Text style={{ fontSize: FONT.small, color: t.accent, fontWeight: "700" }}>{tr("ledger.statement")}</Text>
-        </Pressable>
+        {party.kind === "customer" && (
+          <Pressable onPress={onStatement} accessibilityRole="button" style={{ flex: 1, minHeight: 46, justifyContent: "center", alignItems: "center", borderRadius: 23, borderWidth: 1.5, borderColor: t.accent }}>
+            <Text style={{ fontSize: FONT.small, color: t.accent, fontWeight: "700" }}>{tr("ledger.statement")}</Text>
+          </Pressable>
+        )}
         <Pressable onPress={onAdd} accessibilityRole="button" style={{ flex: 1, minHeight: 46, justifyContent: "center", alignItems: "center", borderRadius: 23, backgroundColor: t.paid }}>
           <Text style={{ fontFamily: HEAD, fontSize: FONT.small, color: t.bg === "#12141f" ? "#06130a" : "#fff" }}>{tr("home.entry")}</Text>
         </Pressable>

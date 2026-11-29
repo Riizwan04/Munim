@@ -4,7 +4,7 @@ import { matchMaterial, type MaterialRef } from "./materials";
 import { foldDevanagari, hasToken, skeleton } from "./phonetic";
 import { romanizeName } from "./romanize";
 import { scanNumbers, tokenize } from "./spoken";
-import type { Entry, PaymentMode } from "./types";
+import type { Entry, PartyKind, PaymentMode } from "./types";
 import type { PartyRef } from "./understand";
 
 /**
@@ -18,19 +18,19 @@ export type QueryKind = "balance" | "lastPayment" | "lastPurchase" | "lastRate";
 export type Command =
   | { kind: "query"; q: "balance" | "lastPayment" | "lastPurchase"; partyId: string }
   | { kind: "query"; q: "lastRate"; partyId: string; materialId: string }
-  | { kind: "query"; q: "totalDue" | "topDue" | "today" }
+  | { kind: "query"; q: "totalDue" | "topDue" | "today" | "totalOwe" | "topOwe" }
   | { kind: "needParty"; then: QueryKind | "remind" | "open"; materialText?: string }
   | { kind: "needItem"; partyId: string }
   | { kind: "goto"; screen: "reports" | "items" | "reminders" | "settings" | "parties" }
   | { kind: "open"; partyId: string }
   | { kind: "remind"; partyId: string }
-  | { kind: "newParty"; name?: string; phone?: string };
+  | { kind: "newParty"; name?: string; phone?: string; party?: "customer" | "supplier" };
 
 export type AssistantAction =
   | { kind: "goto"; screen: "reports" | "items" | "reminders" | "settings" | "parties" }
   | { kind: "open"; partyId: string }
   | { kind: "remind"; partyId: string }
-  | { kind: "newParty"; name?: string; phone?: string }
+  | { kind: "newParty"; name?: string; phone?: string; party?: "customer" | "supplier" }
   /** a question the built-in rules cannot answer: the app asks the AI reader (read-only tools on the owner's own data) and answers */
   | { kind: "ask"; text: string };
 
@@ -110,6 +110,7 @@ const SALEW = S(["sale", "sales", "bikri", "collection", "vasuli", "बिक्
 const OPENV = S(["open", "kholo", "khol", "dikhao", "dikha", "show", "jao", "go", "chalo", "खोलो", "खोल", "दिखाओ", "दिखा", "जाओ", "चलो", "उघड", "दाखव", "दाखवा", "उघडा"]);
 const REMIND = S(["remind", "reminder", "yaad", "dilao", "dilana", "reminders", "रिमाइंडर", "याद", "दिलाओ", "दिलाना", "आठवण", "रिमाइंड"]);
 const NEWW = S(["naya", "nayi", "nayee", "new", "add", "banao", "create", "jodo", "नया", "नई", "नयी", "बनाओ", "जोड़ो", "जोडो", "नवीन", "नवा", "नवी", "जोडा", "बनवा"]);
+const SUPPW = S(["supplier", "suppliers", "vendor", "vendors", "supplyer", "सप्लायर", "सप्लाइयर", "सप्लायरों", "पुरवठादार", "विक्रेता"]);
 const CUSTW = S(["customer", "party", "grahak", "dukandar", "client", "ग्राहक", "पार्टी", "कस्टमर", "दुकानदार", "क्लाइंट"]);
 const RANGEW = S(["month", "months", "monthly", "week", "weeks", "weekly", "year", "years", "yearly", "quarter", "mahina", "mahine", "mahinay", "hafta", "hafte", "saal", "varsh", "महीना", "महीने", "महिना", "हफ्ता", "हफ्ते", "आठवडा", "साल", "वर्ष", "yesterday", "kal"]);
 const AGGW = S(["most", "least", "highest", "lowest", "average", "compare", "comparison", "best", "worst", "top", "ranking", "rank", "list", "all", "बनाम", "औसत", "सबसे", "ज़्यादा", "ज्यादा", "कम"]);
@@ -144,17 +145,19 @@ export function routeCommand(text: string, ctx: AssistCtx): Command | null {
   const needs = (then: QueryKind | "remind" | "open", materialText?: string): Command => (party ? ({ kind: "query", q: then as never, partyId: party.id } as Command) : { kind: "needParty", then, materialText });
 
   // new customer: "naya customer Rahul 9876543210"
-  if (anyOf(toks, NEWW) && anyOf(toks, CUSTW)) {
+  if (anyOf(toks, NEWW) && (anyOf(toks, CUSTW) || anyOf(toks, SUPPW))) {
     const digits = text.replace(/\D/g, "");
     const phone = digits.length >= 10 ? digits.slice(-10) : undefined;
-    const nameToks = text.replace(/\d+/g, " ").split(/\s+/).filter((w) => { const f = tokenize(w)[0]; return f && !NEWW.has(f) && !CUSTW.has(f) && !["ka", "ko", "ki", "named", "name", "naam", "number", "phone", "mobile", "का", "को", "नाम", "नंबर", "फोन", "मोबाइल"].includes(f); });
+    const nameToks = text.replace(/\d+/g, " ").split(/\s+/).filter((w) => { const f = tokenize(w)[0]; return f && !NEWW.has(f) && !CUSTW.has(f) && !SUPPW.has(f) && !["ka", "ko", "ki", "named", "name", "naam", "number", "phone", "mobile", "का", "को", "नाम", "नंबर", "फोन", "मोबाइल"].includes(f); });
     const name = nameToks.length ? romanizeName(nameToks.join(" ")) : undefined;
-    return { kind: "newParty", name, phone };
+    return { kind: "newParty", name, phone, party: anyOf(toks, SUPPW) ? "supplier" : "customer" };
   }
   // reminder: "Santosh ko reminder bhejo"
   if (anyOf(toks, REMIND)) return party ? { kind: "remind", partyId: party.id } : { kind: "needParty", then: "remind" };
   // screens: "reports kholo", "items dikhao"
   if (anyOf(toks, OPENV) && !named) for (const [set, screen] of SCREENS) if (anyOf(toks, set)) return { kind: "goto", screen };
+  // suppliers: "how much do we owe suppliers", "which supplier do we owe the most"
+  if (!named && anyOf(toks, SUPPW) && (anyOf(toks, OWE) || anyOf(toks, TOTALW) || anyOf(toks, MOST))) return { kind: "query", q: anyOf(toks, MOST) ? "topOwe" : "totalOwe" };
   // everyone: totals, who owes most, today
   if (!named && anyOf(toks, MOST) && anyOf(toks, OWE)) return { kind: "query", q: "topDue" };
   if (!named && anyOf(toks, TODAYQ) && anyOf(toks, SALEW)) return { kind: "query", q: "today" };
@@ -186,23 +189,27 @@ export function findMaterial(text: string, toks: string[], materials: MaterialRe
 
 // ───────── answers (from the ledger, by code) ─────────
 export interface PartyFacts { name: string; balance: Paise; entries: Entry[] }
-export interface Overview { parties: { id: string; name: string; balance: Paise }[]; todaySales: Paise; todayCollections: Paise }
+export interface Overview { parties: { id: string; name: string; balance: Paise; kind?: PartyKind }[]; todaySales: Paise; todayCollections: Paise }
 
 /** The newest ACTIVE payment (money received) of this party. */
 export function lastPayment(entries: Entry[]): { date: string; amount: Paise; mode?: PaymentMode } | null {
-  const ps = entries.filter((e) => e.status === "active" && e.type === "payment" && !e.chequeBounced).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id.localeCompare(a.id)));
+  const ps = entries.filter((e) => e.status === "active" && (e.type === "payment" || e.type === "payment_out") && !e.chequeBounced).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id.localeCompare(a.id)));
   const e = ps[0];
   return e ? { date: e.date, amount: -entryEffect(e), mode: e.paymentMode } : null;
 }
 /** The newest sale: its date, the items sold and the entry total. */
 export function lastPurchase(entries: Entry[], names: (id: string) => string): { date: string; items: string[]; total: Paise } | null {
-  const ss = entries.filter((e) => e.status === "active" && e.type === "sale").sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id.localeCompare(a.id)));
+  const ss = entries.filter((e) => e.status === "active" && (e.type === "sale" || e.type === "purchase")).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id.localeCompare(a.id)));
   const e = ss[0];
   return e ? { date: e.date, items: [...new Set((e.lines ?? []).map((l) => names(l.materialId)))], total: entryEffect(e) } : null;
 }
 /** Everyone's balance, biggest first (customers who owe). */
-export const topDue = (o: Overview) => [...o.parties].filter((p) => p.balance > 0).sort((a, b) => b.balance - a.balance);
+/** Customers who owe us, biggest first. */
+export const topDue = (o: Overview) => [...o.parties].filter((p) => (p.kind ?? "customer") === "customer" && p.balance > 0).sort((a, b) => b.balance - a.balance);
 export const totalDue = (o: Overview): { total: Paise; n: number } => { const d = topDue(o); return { total: d.reduce((s, p) => s + p.balance, 0), n: d.length }; };
+/** Suppliers we owe, biggest first. */
+export const topOwe = (o: Overview) => [...o.parties].filter((p) => p.kind === "supplier" && p.balance > 0).sort((a, b) => b.balance - a.balance);
+export const totalOwe = (o: Overview): { total: Paise; n: number } => { const d = topOwe(o); return { total: d.reduce((s, p) => s + p.balance, 0), n: d.length }; };
 export const money = formatINR;
 
 /** Does the sentence contain a question word ("kitna", "when", "?")? */

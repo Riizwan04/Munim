@@ -49,7 +49,7 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
     if (out.action?.kind === "ask") { // a free question: the AI reader picks read-only tools, they run on this phone's copy of the owner's data
       patch({ orb: "thinking" });
       const c = ctx.current!; const q = out.action.text;
-      const data: AskData = { today: today0(), parties: c.parties.map((p) => ({ id: p.id, name: p.name, nicknames: p.nicknames, sites: p.sites, opening: c.info[p.id]?.opening ?? 0, creditLimit: c.info[p.id]?.creditLimit ?? null })), entries: Object.values(c.entries).flat(), materials: c.materials };
+      const data: AskData = { today: today0(), parties: c.parties.map((p) => ({ id: p.id, name: p.name, nicknames: p.nicknames, sites: p.sites, kind: p.kind, opening: c.info[p.id]?.opening ?? 0, creditLimit: c.info[p.id]?.creditLimit ?? null })), entries: Object.values(c.entries).flat(), materials: c.materials };
       const answer = await askRemote(q, data, { lang: langRef.current, name: opts.assistantName || "Munim" });
       if (tok !== token.current) return;
       await play(d.current!.answeredFree(answer), tok);

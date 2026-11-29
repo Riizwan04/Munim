@@ -74,7 +74,7 @@ async function run() {
       }
       if (!error) error = (await supabase.rpc("save_entry", { p: payload })).error;
     } catch (e) { error = e; }
-    if (!error) { items = remove(items, it.id); sent++; await persist(); emit(); void notifyParty(it.payload.party_id, it.payload.type, payloadAmount(it.payload)); continue; }
+    if (!error) { items = remove(items, it.id); sent++; await persist(); emit(); /* suppliers are never notified */ if (it.payload.type !== "purchase" && it.payload.type !== "payment_out") void notifyParty(it.payload.party_id, it.payload.type, payloadAmount(it.payload)); continue; }
     const kind = classifyError(error);
     if (kind === "network") { retryIn = backoffMs(items.find((i) => i.id === it.id)!.attempts - 1); await persist(); break; }
     if (kind === "auth") { retryIn = 30_000; await persist(); break; }

@@ -12,26 +12,28 @@ import type { Entry, EntryType } from "./types";
  * the signed-in owner's own copy of their data (so no other business can ever be reached, and no number is ever made up or calculated by the AI).
  * Only the question and the tool results leave the phone. Nothing here can change, save, send or delete anything.
  */
-export interface AskParty { id: string; name: string; nicknames: string[]; opening: Paise; creditLimit: Paise | null; sites: { id: string; name: string }[] }
+export interface AskParty { id: string; name: string; nicknames: string[]; opening: Paise; creditLimit: Paise | null; sites: { id: string; name: string }[]; /** customer (owes us) or supplier (we owe them); customer when missing */ kind?: "customer" | "supplier" }
 export interface AskData { today: string; parties: AskParty[]; entries: Entry[]; materials: MaterialRef[] }
 
 export interface ToolDef { name: string; description: string; input_schema: Record<string, unknown> }
 const str = (description: string) => ({ type: "string", description });
 const date = (description: string) => ({ type: "string", description: `${description} (YYYY-MM-DD)` });
-const ENTRY_TYPES = ["sale", "payment", "return", "charge", "discount"];
+const ENTRY_TYPES = ["sale", "payment", "purchase", "payment_out", "return", "charge", "discount"];
+const KIND = { type: "string", enum: ["customer", "supplier"], description: "customers = people who buy from the shop (they owe us); suppliers = people the shop buys from (we owe them)" };
 
 export const ASK_TOOLS: ToolDef[] = [
-  { name: "find_party", description: "Find customers by (part of) a name or nickname. Returns up to 5 with their id and current balance. Use this first when a customer is named.", input_schema: { type: "object", properties: { query: str("name as spoken") }, required: ["query"] } },
-  { name: "party_overview", description: "Everything summarised for ONE customer: balance, opening balance, credit limit, days overdue, total sales and payments, last payment, last purchase, number of entries, first entry date, and per-site balances.", input_schema: { type: "object", properties: { party_id: str("id from find_party") }, required: ["party_id"] } },
+  { name: "find_party", description: "Find a customer OR supplier by (part of) a name or nickname. Returns up to 5 with id, kind and current balance (for a customer = what they owe us; for a supplier = what we owe them). Use this first when someone is named.", input_schema: { type: "object", properties: { query: str("name as spoken") }, required: ["query"] } },
+  { name: "party_overview", description: "Everything summarised for ONE customer or supplier: balance, opening balance, credit limit, days overdue, total sales and payments, last payment, last purchase, number of entries, first entry date, and per-site balances.", input_schema: { type: "object", properties: { party_id: str("id from find_party") }, required: ["party_id"] } },
   { name: "list_entries", description: "List ledger entries (newest first, max 40), optionally filtered. Amounts are rupees. Cancelled entries are left out unless asked for.", input_schema: { type: "object", properties: { party_id: str("customer id"), type: { type: "string", enum: ENTRY_TYPES }, from: date("first date"), to: date("last date"), item: str("item name"), include_cancelled: { type: "boolean" }, limit: { type: "integer" } } } },
-  { name: "totals", description: "Sum of sales, payments received, returns, charges and discounts, in rupees, plus the entry count, for any date range, customer and/or item. All sums are computed by code.", input_schema: { type: "object", properties: { from: date("first date"), to: date("last date"), party_id: str("customer id"), item: str("item name") } } },
-  { name: "rank_parties", description: "Rank customers (top n, max 20) by: balance (who owes most), sales, payments, or overdue_days, optionally within a date range (sales and payments only).", input_schema: { type: "object", properties: { by: { type: "string", enum: ["balance", "sales", "payments", "overdue_days"] }, from: date("first date"), to: date("last date"), n: { type: "integer" } }, required: ["by"] } },
+  { name: "totals", description: "Sums in rupees for any date range, customer or supplier and/or item: sales, payments received, purchases, payments made, returns, charges, discounts, plus the entry count. All sums are computed by code.", input_schema: { type: "object", properties: { kind: KIND, from: date("first date"), to: date("last date"), party_id: str("customer id"), item: str("item name") } } },
+  { name: "rank_parties", description: "Rank customers or suppliers (top n, max 20) by: balance (who owes most / whom we owe most), sales or purchases, payments, or overdue_days, optionally within a date range. Use kind to choose customers or suppliers.", input_schema: { type: "object", properties: { kind: KIND, by: { type: "string", enum: ["balance", "sales", "purchases", "payments", "overdue_days"] }, from: date("first date"), to: date("last date"), n: { type: "integer" } }, required: ["by"] } },
   { name: "item_report", description: "For ONE item (brand): quantity sold per unit, sales amount, average and latest rate, and its top buyers, optionally within a date range.", input_schema: { type: "object", properties: { item: str("item name"), from: date("first date"), to: date("last date") }, required: ["item"] } },
   { name: "rate_history", description: "The rates one customer was charged for one item over time (newest first, max 20).", input_schema: { type: "object", properties: { party_id: str("customer id"), item: str("item name") }, required: ["party_id", "item"] } },
   { name: "list_items", description: "The shop's item list: name, category and units.", input_schema: { type: "object", properties: {} } },
 ];
 
 const rupees = (p: Paise) => Math.round(p / 100);
+const kindOfParty = (d: AskData, id: string) => d.parties.find((p) => p.id === id)?.kind ?? "customer";
 const norm = (s: string) => s.toLowerCase().trim();
 
 function findParties(q: string, d: AskData) {
@@ -66,7 +68,7 @@ export function runAskTool(name: string, input: Record<string, any>, d: AskData)
   switch (name) {
     case "find_party": {
       const hits = findParties(String(input.query ?? ""), d);
-      return { matches: hits.map((p) => ({ party_id: p.id, name: p.name, balance_rupees: rupees(partyBalance(p.opening, eventsOf(p.id))) })) };
+      return { matches: hits.map((p) => ({ party_id: p.id, name: p.name, kind: p.kind ?? "customer", balance_rupees: rupees(partyBalance(p.opening, eventsOf(p.id))) })) };
     }
     case "party_overview": {
       const p = d.parties.find((x) => x.id === input.party_id);
@@ -77,9 +79,9 @@ export function runAskTool(name: string, input: Record<string, any>, d: AskData)
       const lp = lastPayment(es); const lb = lastPurchase(es, (id) => matName(d, id));
       const sb = siteBalances(es);
       return {
-        name: p.name, balance_rupees: rupees(partyBalance(p.opening, es)), opening_rupees: rupees(p.opening), credit_limit_rupees: p.creditLimit === null ? null : rupees(p.creditLimit),
-        overdue_days: oldestOutstandingDays(dues, d.today), total_sales_rupees: rupees(act.filter((e) => e.type === "sale").reduce((s, e) => s + entryAmount(e), 0)),
-        total_payments_rupees: rupees(act.filter((e) => e.type === "payment" && !e.chequeBounced).reduce((s, e) => s + entryAmount(e), 0)), entries: act.length, first_entry: act.length ? first : null,
+        name: p.name, kind: p.kind ?? "customer", balance_rupees: rupees(partyBalance(p.opening, es)), opening_rupees: rupees(p.opening), credit_limit_rupees: p.creditLimit === null ? null : rupees(p.creditLimit),
+        overdue_days: oldestOutstandingDays(dues, d.today), total_sales_rupees: rupees(act.filter((e) => e.type === "sale" || e.type === "purchase").reduce((s, e) => s + entryAmount(e), 0)),
+        total_payments_rupees: rupees(act.filter((e) => (e.type === "payment" || e.type === "payment_out") && !e.chequeBounced).reduce((s, e) => s + entryAmount(e), 0)), entries: act.length, first_entry: act.length ? first : null,
         last_payment: lp ? { date: lp.date, amount_rupees: rupees(lp.amount), mode: lp.mode ?? null } : null,
         last_purchase: lb ? { date: lb.date, items: lb.items, total_rupees: rupees(lb.total) } : null,
         sites: [...Object.entries(sb.bySite).map(([id, v]) => ({ site: p.sites.find((s) => s.id === id)?.name ?? id, balance_rupees: rupees(v) })), ...(sb.untagged ? [{ site: "(no site)", balance_rupees: rupees(sb.untagged) }] : [])],
@@ -95,22 +97,22 @@ export function runAskTool(name: string, input: Record<string, any>, d: AskData)
     }
     case "totals": {
       const it = input.item ? findItems(String(input.item), d).map((m) => m.id) : null;
-      const es = active(d).filter((e) => (!input.party_id || e.partyId === input.party_id) && inRange(e, input.from, input.to) && (!it || (e.lines ?? []).some((l) => it.includes(l.materialId))));
-      const sum = (t: EntryType) => rupees(es.filter((e) => e.type === t && !(t === "payment" && e.chequeBounced)).reduce((s, e) => s + entryAmount(e), 0));
+      const es = active(d).filter((e) => (!input.party_id || e.partyId === input.party_id) && (!input.kind || kindOfParty(d, e.partyId) === input.kind) && inRange(e, input.from, input.to) && (!it || (e.lines ?? []).some((l) => it.includes(l.materialId))));
+      const sum = (t: EntryType) => rupees(es.filter((e) => e.type === t && !((t === "payment" || t === "payment_out") && e.chequeBounced)).reduce((s, e) => s + entryAmount(e), 0));
       const qty: Record<string, number> = {};
-      if (it) for (const e of es) if (e.type === "sale") for (const l of e.lines ?? []) if (it.includes(l.materialId)) qty[l.unit] = (qty[l.unit] ?? 0) + l.quantity / 1000;
-      return { entries: es.length, sales_rupees: sum("sale"), payments_rupees: sum("payment"), returns_rupees: sum("return"), charges_rupees: sum("charge"), discounts_rupees: sum("discount"), ...(it ? { quantity_sold_by_unit: qty } : {}) };
+      if (it) for (const e of es) if (e.type === "sale" || e.type === "purchase") for (const l of e.lines ?? []) if (it.includes(l.materialId)) qty[l.unit] = (qty[l.unit] ?? 0) + l.quantity / 1000;
+      return { entries: es.length, sales_rupees: sum("sale"), payments_received_rupees: sum("payment"), purchases_rupees: sum("purchase"), payments_made_rupees: sum("payment_out"), returns_rupees: sum("return"), charges_rupees: sum("charge"), discounts_rupees: sum("discount"), ...(it ? { quantity_sold_by_unit: qty } : {}) };
     }
     case "rank_parties": {
       const by = String(input.by); const n = Math.min(Math.max(Number(input.n) || 5, 1), 20);
-      const rows = d.parties.map((p) => {
+      const rows = d.parties.filter((p) => !input.kind || (p.kind ?? "customer") === input.kind).map((p) => {
         const es = eventsOf(p.id);
         const act = es.filter((e) => e.status === "active" && inRange(e, input.from, input.to));
         const act2 = es.filter((e) => e.status === "active");
         const first = act2.map((e) => e.date).sort()[0] ?? d.today;
         const { dues } = allocatePayments(p.opening, act2, first);
-        const v = by === "balance" ? partyBalance(p.opening, es) : by === "sales" ? act.filter((e) => e.type === "sale").reduce((s, e) => s + entryAmount(e), 0)
-          : by === "payments" ? act.filter((e) => e.type === "payment" && !e.chequeBounced).reduce((s, e) => s + entryAmount(e), 0) : (oldestOutstandingDays(dues, d.today) ?? 0);
+        const v = by === "balance" ? partyBalance(p.opening, es) : by === "sales" || by === "purchases" ? act.filter((e) => e.type === "sale" || e.type === "purchase").reduce((s, e) => s + entryAmount(e), 0)
+          : by === "payments" ? act.filter((e) => (e.type === "payment" || e.type === "payment_out") && !e.chequeBounced).reduce((s, e) => s + entryAmount(e), 0) : (oldestOutstandingDays(dues, d.today) ?? 0);
         return { party_id: p.id, name: p.name, value: by === "overdue_days" ? v : rupees(v) };
       }).filter((r) => r.value > 0).sort((a, b) => b.value - a.value).slice(0, n);
       return { ranked_by: by, unit: by === "overdue_days" ? "days" : "rupees", rows };

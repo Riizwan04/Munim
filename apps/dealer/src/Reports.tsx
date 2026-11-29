@@ -67,6 +67,17 @@ export function Reports({ onImport }: { onImport: () => void }) {
         </View>
       </Section>
 
+      {(rep.suppliers.purchases > 0 || rep.suppliers.payable > 0 || rep.suppliers.paidOut > 0) && (
+        <Section title={tr("rp.suppliers")}>
+          <View style={card}>
+            {line(tr("rp.purchases"), rupee(rep.suppliers.purchases))}
+            {line(tr("rp.paidOut"), rupee(rep.suppliers.paidOut), { color: t.paid })}
+            {line(tr("rp.payable"), rupee(rep.suppliers.payable), { bold: true, color: t.paid })}
+          </View>
+          {rep.suppliers.byParty.length > 0 && <View style={card}>{rep.suppliers.byParty.map((p) => line(p.name, rupee(p.balance), { color: p.balance > 0 ? t.paid : t.muted, sub: tr("rp.supLine", { p: rupee(p.purchases), r: rupee(p.paidOut) }) }))}</View>}
+        </Section>
+      )}
+
       <Section title={tr("rp.byItem")}>
         <View style={card}>
           {rep.byMaterial.length === 0 && <Text style={{ padding: 12, color: t.muted, fontSize: FONT.body }}>{tr("rp.empty")}</Text>}

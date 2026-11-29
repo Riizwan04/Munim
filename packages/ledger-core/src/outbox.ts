@@ -1,3 +1,4 @@
+import { HAS_LINES } from "./types";
 import type { EntryPayload } from "./entryDraft";
 import type { Entry } from "./types";
 
@@ -56,7 +57,7 @@ export function pendingAsEntries(queue: OutboxItem[], partyId?: string): Entry[]
     const p = i.payload;
     return {
       id: i.id, partyId: p.party_id, siteId: p.site_id, type: p.type, date: p.entry_date, status: "active" as const,
-      amount: p.type === "sale" || p.type === "return" ? undefined : p.amount, paymentMode: p.payment_mode ?? undefined,
+      amount: HAS_LINES(p.type) ? undefined : p.amount, paymentMode: p.payment_mode ?? undefined,
       lines: p.lines.map((l) => ({ materialId: l.material_id, quantity: l.quantity, unit: l.unit, rate: l.rate })),
     };
   });

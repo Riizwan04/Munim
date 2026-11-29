@@ -1,4 +1,6 @@
 import { AssistantSetup } from "./src/AssistantSetup";
+import { AddParty } from "./src/AddParty";
+import { BulkParties } from "./src/BulkParties";
 import { PhoneFrame } from "./src/PhoneFrame";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
@@ -33,7 +35,7 @@ import { FONT, HEAD, ThemeProvider, useThemeMode } from "./src/theme";
 import { BottomNav } from "./src/BottomNav";
 import { Logo } from "./src/Logo";
 import { useFonts, Baloo2_700Bold } from "@expo-google-fonts/baloo-2";
-import type { AssistantAction, ResolvedEntry } from "@munim/ledger-core";
+import type { AssistantAction, PartyKind, ResolvedEntry } from "@munim/ledger-core";
 import { PartyList } from "./src/PartyList";
 import { loadParties, type Overview, type PartyRow } from "./src/data";
 import { configProblems, supabase } from "./src/supabase";
@@ -51,6 +53,8 @@ type Screen =
   | { name: "items" }
   | { name: "reports" }
   | { name: "import"; party?: PartyRow }
+  | { name: "addParty"; kind: PartyKind }
+  | { name: "bulkParties"; kind: PartyKind }
   | { name: "sync" }
   | { name: "settings" }
   | { name: "reminders"; only?: PartyRow }
@@ -118,7 +122,7 @@ function AppInner() {
   else if (data && !data.businessId) body = <Onboarding onDone={refresh} />;
   else if (data && data.businessId && (!data.assistantName || asstChosen === false)) body = <AssistantSetup businessId={data.businessId} onDone={refresh} />;
   else if (screen.name === "reminders" && data)
-    body = <Reminders businessId={data.businessId} business={data.business} parties={data.parties} only={screen.only}
+    body = <Reminders businessId={data.businessId} business={data.business} parties={data.parties.filter((p) => p.kind === "customer")} only={screen.only}
       onClose={async () => { await refresh(); setScreen(screen.only ? { name: "ledger", party: screen.only } : { name: "parties" }); }} />;
   else if (screen.name === "sync" && data) body = <SyncIssues parties={data.parties} onBack={() => setScreen({ name: "parties" })} />;
   else if (screen.name === "import" && data) body = <Import businessId={data.businessId} parties={data.parties} initialParty={screen.party ? fresh(screen.party) : undefined} onClose={() => setScreen(screen.party ? { name: "ledger", party: screen.party } : { name: "reports" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
@@ -144,7 +148,12 @@ function AppInner() {
     const p = fresh(screen.party)!;
     body = <Ledger key={rev} party={p} onBack={() => setScreen({ name: "parties" })} onAdd={() => setScreen({ name: "add", party: p })} onOpen={(id) => setScreen({ name: "detail", party: p, entryId: id })} onEditParty={() => setScreen({ name: "partyEdit", party: p })} onStatement={() => setScreen({ name: "statement", party: p })} onRemind={() => setScreen({ name: "reminders", only: p })} onOldEntries={() => setScreen({ name: "import", party: p })} />;
   } else if (screen.name === "items" && data) body = <Items businessId={data.businessId} />;
-  else body = <PartyList data={data} err={err} onRefresh={refresh} onOpen={(p) => setScreen({ name: "ledger", party: p })} onAdd={() => setScreen({ name: "add" })} onSettings={() => setScreen({ name: "settings" })} />;
+  else if (screen.name === "addParty" && data)
+    body = <AddParty businessId={data.businessId} kind={screen.kind} onCancel={() => setScreen({ name: "parties" })}
+      onDone={async (id) => { await refresh(); const p = (await loadParties()).parties.find((x) => x.id === id); setScreen(p ? { name: "ledger", party: p } : { name: "parties" }); }} />;
+  else if (screen.name === "bulkParties" && data)
+    body = <BulkParties businessId={data.businessId} kind={screen.kind} existing={data.parties.map((p) => p.name)} onCancel={async () => { await refresh(); setScreen({ name: "parties" }); }} onDone={refresh} />;
+  else body = <PartyList data={data} err={err} onRefresh={refresh} onOpen={(p) => setScreen({ name: "ledger", party: p })} onAdd={() => setScreen({ name: "add" })} onAddParty={(k) => setScreen({ name: "addParty", kind: k })} onBulk={(k) => setScreen({ name: "bulkParties", kind: k })} onReport={() => setScreen({ name: "reports" })} onSettings={() => setScreen({ name: "settings" })} />;
 
   // ───── Munim, the assistant, available on every screen ─────
   const ready = !!(session && data?.businessId && data.assistantName && asstChosen !== false);

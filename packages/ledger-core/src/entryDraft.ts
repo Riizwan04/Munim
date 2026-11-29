@@ -1,6 +1,6 @@
 import { lineTotal } from "./entryTotals";
 import { rupeesToPaise, toMilliQty, type MilliQty, type Paise } from "./money";
-import type { EntryType, PaymentMode } from "./types";
+import { HAS_LINES, IS_PAYMENT, type EntryType, type PaymentMode } from "./types";
 import { validUnit, type MaterialRef } from "./materials";
 
 /** Text-field helpers: what the dealer types ("1,200", "1.5") → integers. null = invalid. */
@@ -52,7 +52,7 @@ export function buildDraft(input: DraftInput, materials: MaterialRef[]): DraftRe
   const lineTotals: Paise[] = [];
   let total = 0;
 
-  if (input.type === "sale" || input.type === "return") {
+  if (HAS_LINES(input.type)) {
     if (input.lines.length === 0) err("Add at least one item", "items");
     input.lines.forEach((l, i) => {
       const n = i + 1;
@@ -72,14 +72,14 @@ export function buildDraft(input: DraftInput, materials: MaterialRef[]): DraftRe
     const a = parseRupees(input.amount);
     if (a === null || a <= 0) err("Enter the amount", "amount");
     else total = a;
-    if (input.type === "payment" && !input.paymentMode) err("Choose how it was paid", "mode");
+    if (IS_PAYMENT(input.type) && !input.paymentMode) err("Choose how it was paid", "mode");
   }
   if (errors.length) return { errors, issues, total, lineTotals };
   return {
     errors, issues, total, lineTotals,
     payload: {
       business_id: input.businessId, party_id: input.partyId, site_id: input.siteId ?? null, type: input.type,
-      entry_date: input.date, amount: total, payment_mode: input.type === "payment" ? (input.paymentMode ?? null) : null,
+      entry_date: input.date, amount: total, payment_mode: IS_PAYMENT(input.type) ? (input.paymentMode ?? null) : null,
       source: input.source ?? "manual", transcript: input.transcript ?? null, lines,
     },
   };

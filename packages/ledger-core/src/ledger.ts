@@ -10,9 +10,11 @@ export function entryEffect(e: Entry): Paise {
     e.lines && e.lines.length > 0 ? entryTotal({ lines: e.lines }).total : (e.amount ?? 0);
   switch (e.type) {
     case "sale":
+    case "purchase":
     case "charge":
       return amount;
     case "payment":
+    case "payment_out":
       return e.paymentMode === "cheque" && e.chequeBounced ? 0 : -amount;
     case "discount":
     case "return":

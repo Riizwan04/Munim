@@ -1,108 +1,136 @@
 import { useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, TextInput, View } from "react-native";
+import type { PartyKind } from "@munim/ledger-core";
 import type { Overview, PartyRow } from "./data";
 import { useI18n } from "./i18n";
+import { Avatar } from "./Logo";
+import { rupee } from "./money";
+import { FONT, HEAD, useTheme } from "./theme";
+
 /** Up to two letters for the round badge: "R.R Enterprises" -> "RR", "Sample Building Supplies" -> "SB". */
 export const monogram = (name: string) => {
   const w = name.replace(/[^\p{L}\p{N}\s.]/gu, "").split(/[\s.]+/).filter(Boolean);
   return ((w[0]?.[0] ?? "M") + (w.length > 1 ? w[1][0] : "")).toUpperCase();
 };
-import { Avatar, Logo, Tag } from "./Logo";
-import { rupee } from "./money";
-import { FONT, HEAD, useTheme } from "./theme";
 
-type Sort = "balance" | "overdue";
+type Sort = "balance" | "name" | "oldest";
+type Filter = "all" | "pending";
 
-/** Home: a ledger-ink header with the receivable and today's figures, then one card per party (FR-70, FR-71). */
-export function PartyList({ data, err, onOpen, onAdd, onSettings, onRefresh }: {
-  data: Overview | null; err: string; onOpen: (p: PartyRow) => void; onAdd: () => void; onSettings: () => void; onRefresh: () => Promise<void>;
+/**
+ * Home, the way a khata app does it: what you'll give and what you'll get at the top, tabs for Customers and Suppliers,
+ * search, sort and filter, one row per party, and Add / Bulk upload at the bottom.
+ */
+export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSettings, onRefresh, onReport }: {
+  data: Overview | null; err: string; onOpen: (p: PartyRow) => void; onAdd: () => void; onAddParty: (k: PartyKind) => void; onBulk: (k: PartyKind) => void;
+  onSettings: () => void; onRefresh: () => Promise<void>; onReport: () => void;
 }) {
   const t = useTheme();
-  const { tr, trn } = useI18n();
-  const [refreshing, setRefreshing] = useState(false);
+  const { tr } = useI18n();
+  const [kind, setKind] = useState<PartyKind>("customer");
+  const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("balance");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [refreshing, setRefreshing] = useState(false);
+  const counts = useMemo(() => ({ customer: data?.parties.filter((p) => p.kind === "customer").length ?? 0, supplier: data?.parties.filter((p) => p.kind === "supplier").length ?? 0 }), [data]);
   const list = useMemo(() => {
     if (!data) return [];
-    return [...data.parties].sort(sort === "balance" ? (a, b) => b.balance - a.balance : (a, b) => (b.overdueDays ?? -1) - (a.overdueDays ?? -1));
-  }, [data, sort]);
+    const needle = q.trim().toLowerCase();
+    let l = data.parties.filter((p) => p.kind === kind && (!needle || p.name.toLowerCase().includes(needle) || p.phone.includes(needle)));
+    if (filter === "pending") l = l.filter((p) => p.balance !== 0);
+    return [...l].sort(sort === "name" ? (a, b) => a.name.localeCompare(b.name) : sort === "oldest" ? (a, b) => (b.overdueDays ?? -1) - (a.overdueDays ?? -1) : (a, b) => b.balance - a.balance);
+  }, [data, kind, q, sort, filter]);
   if (err) return <Text style={{ color: t.due, padding: 24, fontSize: FONT.body }}>{err}</Text>;
   if (!data) return <ActivityIndicator style={{ flex: 1 }} />;
-  const total = data.parties.reduce((s, p) => s + Math.max(p.balance, 0), 0);
-  const overdue = data.parties.filter((p) => (p.overdueDays ?? 0) > 30 && p.balance > 0).length;
-  const tile = (label: string, value: string) => (
-    <View style={{ flex: 1, minWidth: 0, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 10, backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(255,255,255,0.35)" }}>
-      <Text style={{ fontSize: 11.5, color: t.heroFg, opacity: 0.85 }} numberOfLines={1}>{label}</Text>
-      <Text style={{ fontFamily: HEAD, fontSize: FONT.body, color: t.heroFg }} numberOfLines={1}>{value}</Text>
-    </View>
+
+  const chip = (label: string, on: boolean, onPress: () => void, id?: string) => (
+    <Pressable key={label} onPress={onPress} accessibilityRole="button" testID={id} style={{ minHeight: 36, paddingHorizontal: 12, justifyContent: "center", borderRadius: 18, borderWidth: 1.5, borderColor: on ? t.accent : t.line, backgroundColor: on ? t.accent : t.surface }}>
+      <Text style={{ fontSize: FONT.small - 1, fontWeight: "700", color: on ? t.accentFg : t.fg }}>{label}</Text>
+    </Pressable>
   );
+  const tab = (k: PartyKind, label: string) => (
+    <Pressable key={k} onPress={() => setKind(k)} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} testID={`tab-${k}`} style={{ flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, borderBottomWidth: 3, borderColor: kind === k ? t.accent : "transparent" }}>
+      <Text style={{ fontSize: FONT.body, fontWeight: "700", color: kind === k ? t.accent : t.muted }}>{label}</Text>
+      <View style={{ minWidth: 26, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 12, backgroundColor: kind === k ? t.paidBg : t.rule, alignItems: "center" }}><Text style={{ fontSize: 13, fontWeight: "800", color: kind === k ? t.accent : t.muted }}>{counts[k]}</Text></View>
+    </Pressable>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <View style={{ backgroundColor: t.hero, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16, borderBottomLeftRadius: 22, borderBottomRightRadius: 22, gap: 10 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Logo size={22} />
-          <Text style={{ fontFamily: HEAD, fontSize: 13, color: t.heroFg, opacity: 0.75, flex: 1, letterSpacing: 1.5 }}>MUNIM</Text>
-          <Pressable onPress={onSettings} accessibilityRole="button" accessibilityLabel={tr("common.settings")} style={{ minWidth: 46, minHeight: 46, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ fontSize: 24, color: t.heroFg, opacity: 0.9 }}>⚙</Text>
-          </Pressable>
+      {/* business + settings */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: t.hero }}>
+        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.saffron, alignItems: "center", justifyContent: "center" }}><Text style={{ fontFamily: HEAD, fontSize: 16, color: t.saffronFg }}>{monogram(data.business)}</Text></View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 2, color: t.heroFg }} numberOfLines={1} testID="biz-name">{data.business}</Text>
+          {data.tagline ? <Text style={{ fontSize: 12.5, color: t.heroFg, opacity: 0.8 }} numberOfLines={1} testID="biz-tagline">{data.tagline}</Text> : null}
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }} testID="biz-banner">
-          <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: t.saffron, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.35)" }}>
-            <Text style={{ fontFamily: HEAD, fontSize: 21, color: t.saffronFg }}>{monogram(data.business)}</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: HEAD, fontSize: 24, lineHeight: 30, color: t.heroFg }} numberOfLines={2} testID="biz-name">{data.business}</Text>
-            {data.tagline ? <Text style={{ fontSize: 13.5, color: t.heroFg, opacity: 0.85 }} numberOfLines={1} testID="biz-tagline">{data.tagline}</Text> : null}
-          </View>
-        </View>
-        <View>
-          <Text style={{ fontSize: 13, color: t.heroFg, opacity: 0.85 }}>{tr("home.receivable")}</Text>
-          <Text style={{ fontFamily: HEAD, fontSize: 38, lineHeight: 44, color: t.heroFg }} testID="receivable">{rupee(total)}</Text>
-        </View>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {tile(tr("home.todaySales"), rupee(data.todaySales))}
-          {tile(tr("home.todayReceived"), rupee(data.todayCollections))}
-          {tile(tr("home.overdue"), trn("home.parties", overdue))}
-        </View>
+        <Pressable onPress={onAdd} accessibilityRole="button" testID="add-entry" style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", borderRadius: 20, backgroundColor: t.paid }}>
+          <Text style={{ fontFamily: HEAD, fontSize: FONT.small, color: "#fff" }}>{tr("home.entry")}</Text>
+        </Pressable>
+        <Pressable onPress={onSettings} accessibilityRole="button" accessibilityLabel={tr("common.settings")} style={{ minWidth: 42, minHeight: 42, alignItems: "center", justifyContent: "center" }}><Text style={{ fontSize: 22, color: t.heroFg }}>⚙</Text></Pressable>
       </View>
 
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 }}>
-        {(["balance", "overdue"] as Sort[]).map((k) => (
-          <Pressable key={k} onPress={() => setSort(k)} accessibilityRole="button" style={{ minHeight: 42, paddingHorizontal: 14, justifyContent: "center", borderRadius: 21, borderWidth: 1.5, borderColor: sort === k ? t.accent : t.line, backgroundColor: sort === k ? t.accent : t.surface }}>
-            <Text style={{ fontSize: FONT.small - 1, fontWeight: "700", color: sort === k ? t.accentFg : t.fg }}>{k === "balance" ? tr("home.sortBalance") : tr("home.sortOverdue")}</Text>
-          </Pressable>
-        ))}
-        <View style={{ flex: 1 }} />
-        <Pressable onPress={onAdd} accessibilityRole="button" style={{ minHeight: 42, paddingHorizontal: 16, justifyContent: "center", borderRadius: 21, backgroundColor: t.paid }}>
-          <Text style={{ fontFamily: HEAD, fontSize: FONT.small, color: t.bg === "#12141f" ? "#06130a" : "#fff" }}>{tr("home.entry")}</Text>
+      {/* you'll give / you'll get */}
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, gap: 10, backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.rule }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 12.5, color: t.muted }}>{tr("home.youllGive")}</Text>
+          <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 4, color: t.paid }} testID="youll-give">{rupee(data.youllGive)} ↗</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 12.5, color: t.muted }}>{tr("home.youllGet")}</Text>
+          <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 4, color: t.due }} testID="youll-get">{rupee(data.youllGet)} ↙</Text>
+        </View>
+        <Pressable onPress={onReport} accessibilityRole="button" style={{ minHeight: 40, paddingHorizontal: 12, justifyContent: "center", borderRadius: 10, borderWidth: 1.5, borderColor: t.accent }}>
+          <Text style={{ fontSize: FONT.small - 1, fontWeight: "800", color: t.accent }}>{tr("home.report")}</Text>
         </Pressable>
+      </View>
+
+      <View style={{ flexDirection: "row", backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.rule }}>{tab("customer", tr("side.customers"))}{tab("supplier", tr("side.suppliers"))}</View>
+
+      {/* search, filter, sort */}
+      <View style={{ padding: 12, gap: 8 }}>
+        <TextInput value={q} onChangeText={setQ} placeholder={tr("home.search")} placeholderTextColor={t.muted} nativeID="party-search"
+          style={{ minHeight: 48, borderRadius: 12, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface, paddingHorizontal: 14, fontSize: FONT.body, color: t.fg }} />
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+          {chip(tr("home.fPending"), filter === "pending", () => setFilter(filter === "pending" ? "all" : "pending"))}
+          {chip(tr("home.sortBalance"), sort === "balance", () => setSort("balance"))}
+          {chip(tr("home.sortName"), sort === "name", () => setSort("name"))}
+          {kind === "customer" ? chip(tr("home.sortOverdue"), sort === "oldest", () => setSort("oldest")) : null}
+        </View>
       </View>
 
       <FlatList
         data={list}
         keyExtractor={(p) => p.id}
-        contentContainerStyle={{ padding: 12, gap: 10 }}
+        contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 24 }}
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={t.accent} onRefresh={async () => { setRefreshing(true); await onRefresh(); setRefreshing(false); }} />}
-        ListEmptyComponent={<Text style={{ padding: 24, fontSize: FONT.body, color: t.muted }}>{tr("home.empty")}</Text>}
+        ListEmptyComponent={<Text style={{ padding: 24, fontSize: FONT.body, color: t.muted, textAlign: "center" }}>{kind === "customer" ? tr("home.empty") : tr("home.emptySup")}</Text>}
         renderItem={({ item }) => {
-          const owing = item.balance > 0;
-          const old = (item.overdueDays ?? 0) > 30;
+          const owes = item.balance > 0;
+          const old = item.kind === "customer" && (item.overdueDays ?? 0) > 30 && owes;
           return (
-            <Pressable onPress={() => onOpen(item)} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line }}>
+            <Pressable onPress={() => onOpen(item)} accessibilityRole="button" accessibilityLabel={item.name} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 6, borderBottomWidth: 1, borderColor: t.rule }}>
               <Avatar name={item.name} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontSize: FONT.body, fontWeight: "700", color: t.fg }} numberOfLines={1}>{item.name}</Text>
-                <Text style={{ fontSize: 13, color: old ? t.due : t.muted }} numberOfLines={1}>
-                  {owing && item.overdueDays !== null ? tr("home.daysDue", { n: item.overdueDays }) : item.phone}
-                </Text>
+                <Text style={{ fontSize: 13, color: old ? t.due : t.muted }} numberOfLines={1}>{owes && item.kind === "customer" && item.overdueDays !== null ? tr("home.daysDue", { n: item.overdueDays }) : item.phone}</Text>
               </View>
-              <View style={{ alignItems: "flex-end", gap: 3 }}>
-                <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 2, color: owing ? t.due : t.paid }}>{rupee(item.balance)}</Text>
-                <Tag label={owing ? (old ? tr("tag.overdue") : tr("tag.due")) : tr("tag.clear")} tone={owing ? "bad" : "good"} />
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 2, color: item.balance === 0 ? t.muted : item.kind === "customer" ? (owes ? t.due : t.paid) : (owes ? t.paid : t.due) }}>{rupee(Math.abs(item.balance))}</Text>
+                <Text style={{ fontSize: 11.5, fontWeight: "700", color: t.muted, textTransform: "uppercase" }}>{item.balance === 0 ? "" : item.kind === "customer" ? (owes ? tr("home.youllGet") : tr("home.youllGive")) : (owes ? tr("home.youllGive") : tr("home.youllGet"))}</Text>
               </View>
             </Pressable>
           );
         }}
       />
+
+      <View style={{ flexDirection: "row", gap: 10, padding: 12, backgroundColor: t.surface, borderTopWidth: 1, borderColor: t.line }}>
+        <Pressable onPress={() => onBulk(kind)} accessibilityRole="button" testID="bulk-upload" style={{ flex: 1, minHeight: 50, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1.5, borderColor: t.accent }}>
+          <Text style={{ fontSize: FONT.small, fontWeight: "800", color: t.accent }}>{tr("bp.bulk")}</Text>
+        </Pressable>
+        <Pressable onPress={() => onAddParty(kind)} accessibilityRole="button" testID="add-party" style={{ flex: 1.3, minHeight: 50, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: t.accent }}>
+          <Text style={{ fontFamily: HEAD, fontSize: FONT.small + 1, color: t.accentFg }}>+ {kind === "customer" ? tr("ap.addCustomer") : tr("ap.addSupplier")}</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }

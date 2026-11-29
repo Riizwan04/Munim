@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { romanizeName, partyStats, getPreset, partyBalance, entryEffect, pendingAsEntries, type Entry, type EntryPayload, type MaterialRef, type PartyRef, type EntryType, type PublicStatementPayload, type PublicError, isPublicError } from "@munim/ledger-core";
+import { HAS_LINES, romanizeName, partyStats, getPreset, partyBalance, entryEffect, pendingAsEntries, type Entry, type EntryPayload, type MaterialRef, type PartyRef, type PartyKind, type EntryType, type PublicStatementPayload, type PublicError, isPublicError } from "@munim/ledger-core";
 import { Platform } from "react-native";
 import { localToday } from "./dates";
 import { getItems } from "./offline/outbox";
@@ -9,8 +9,10 @@ import { supabase } from "./supabase";
 export interface PartyRow {
   id: string; name: string; phone: string; opening: number; balance: number; creditLimit: number | null;
   nicknames: string[]; language: string; overdueDays: number | null;
+  /** customer = you'll get, supplier = you'll give */
+  kind: PartyKind;
 }
-export interface Overview { businessId: string; business: string; tagline: string; assistantName: string; parties: PartyRow[]; todaySales: number; todayCollections: number }
+export interface Overview { businessId: string; business: string; tagline: string; assistantName: string; parties: PartyRow[]; todaySales: number; todayCollections: number; /** what customers owe you / what you owe suppliers (paise) */ youllGet: number; youllGive: number }
 export interface LedgerRow {
   key: string; entryId?: string; kind: "balance" | "line" | "payment" | "charge" | "total";
   date?: string; item: string; qty?: string; rate?: number; amount: number; site?: string; pending?: boolean;
@@ -18,7 +20,7 @@ export interface LedgerRow {
 
 const toEntry = (r: any): Entry => ({
   id: r.id, partyId: r.party_id, siteId: r.site_id, type: r.type, date: r.entry_date, status: r.status,
-  amount: r.type === "sale" || r.type === "return" ? undefined : Number(r.amount),
+  amount: HAS_LINES(r.type) ? undefined : Number(r.amount),
   paymentMode: r.payment_mode ?? undefined, chequeBounced: r.cheque_bounced,
   lines: (r.entry_lines ?? []).map((l: any) => ({ materialId: l.material_id, quantity: Number(l.quantity), unit: l.unit, rate: Number(l.rate), gstBp: l.gst_bp ?? undefined })),
 });
@@ -28,7 +30,8 @@ const overviewRaw = () => withCache("overview", async () => {
       // until migration 0006 is run the tagline column does not exist: fall back to the plain query
       // newer columns (tagline: migration 0006, assistant_name: 0008) may not exist yet: fall back step by step
       (async () => { for (const cols of ["id,name,tagline,assistant_name", "id,name,tagline", "id,name"]) { const r = await supabase.from("businesses").select(cols).limit(1).maybeSingle(); if (!r.error) return r as { data: any; error: null }; } return supabase.from("businesses").select("id,name").limit(1).maybeSingle() as any; })(),
-      supabase.from("parties").select("id,name,phone,opening_balance,credit_limit,nicknames,preferred_language"),
+      // `kind` exists from migration 0009: until it is run every party is a customer
+      (async () => { const r = await supabase.from("parties").select("id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind"); if (!r.error) return r; return supabase.from("parties").select("id,name,phone,opening_balance,credit_limit,nicknames,preferred_language"); })(),
       supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,entry_lines(material_id,quantity,unit,rate,gst_bp)"),
     ]);
     if (b.error) throw b.error;
@@ -46,16 +49,18 @@ export async function loadParties(): Promise<Overview> {
   for (const en of pendingAsEntries(getItems())) (byParty.get(en.partyId) ?? byParty.set(en.partyId, []).get(en.partyId)!).push(en);
   const today = localToday();
   let todaySales = 0, todayCollections = 0;
-  const parties: PartyRow[] = (p.data ?? []).map((x) => {
+  let youllGet = 0, youllGive = 0;
+  const parties: PartyRow[] = (p.data ?? []).map((x: any) => {
     const st = partyStats(Number(x.opening_balance), byParty.get(x.id) ?? [], today);
-    todaySales += st.todaySales; todayCollections += st.todayCollections;
+    const kind: PartyKind = x.kind === "supplier" ? "supplier" : "customer";
+    if (kind === "customer") { todaySales += st.todaySales; todayCollections += st.todayCollections; youllGet += Math.max(st.balance, 0); } else youllGive += Math.max(st.balance, 0);
     return {
       id: x.id, name: x.name, phone: x.phone, opening: Number(x.opening_balance), balance: st.balance,
       creditLimit: x.credit_limit === null ? null : Number(x.credit_limit),
-      nicknames: x.nicknames ?? [], language: x.preferred_language ?? "hi", overdueDays: st.overdueDays,
+      nicknames: x.nicknames ?? [], language: x.preferred_language ?? "hi", overdueDays: st.overdueDays, kind,
     };
   }).sort((a, b) => b.balance - a.balance);
-  return { businessId: b.data?.id ?? "", business: b.data?.name ?? "Munim", tagline: (b.data as any)?.tagline ?? "", assistantName: ((b.data as any)?.assistant_name ?? "") || (await localAssistantName()), parties, todaySales, todayCollections };
+  return { businessId: b.data?.id ?? "", business: b.data?.name ?? "Munim", tagline: (b.data as any)?.tagline ?? "", assistantName: ((b.data as any)?.assistant_name ?? "") || (await localAssistantName()), parties, todaySales, todayCollections, youllGet, youllGive };
 }
 
 const trim = (n: number) => String(Math.round(n * 1000) / 1000);
@@ -87,7 +92,7 @@ export async function loadLedger(party: PartyRow): Promise<LedgerRow[]> {
     const eff = entryEffect(entry);
     const site = r.site_id ? sites.get(r.site_id) : undefined;
     const date = r.entry_date.slice(8, 10) + "-" + r.entry_date.slice(5, 7);
-    if (r.type === "payment") {
+    if (r.type === "payment" || r.type === "payment_out") {
       rows.push({ key: r.id, entryId: r.pending ? undefined : r.id, pending: r.pending, kind: "payment", date, item: `@mode:${r.payment_mode ?? "paid"}`, amount: eff, site });
       running += eff;
       rows.push({ key: r.id + "b", kind: "balance", item: "@balance", amount: running });
@@ -149,21 +154,21 @@ const must = <T,>(r: { data: T; error: { message: string } | null }): NonNullabl
 export const saveEntry = async (p: EntryPayload) => must(await supabase.rpc("save_entry", { p }));
 export const editEntry = async (id: string, p: EntryPayload, reason: string) => must(await supabase.rpc("edit_entry", { p_entry_id: id, p, p_reason: reason }));
 export const cancelEntry = async (id: string, reason: string) => { must(await supabase.rpc("cancel_entry", { p_entry_id: id, p_reason: reason })); };
-export const createParty = async (businessId: string, name: string, phone: string) =>
-  must(await supabase.from("parties").insert({ business_id: businessId, name: romanizeName(name), phone, preferred_language: "en" }).select("id").single()).id as string;
+export const createParty = async (businessId: string, name: string, phone: string, kind: PartyKind = "customer") =>
+  must(await supabase.from("parties").insert({ business_id: businessId, name: romanizeName(name), phone, preferred_language: "en", ...(kind === "supplier" ? { kind } : {}) }).select("id").single()).id as string;
 export const createSite = async (businessId: string, partyId: string, name: string) =>
   must(await supabase.from("sites").insert({ business_id: businessId, party_id: partyId, name: romanizeName(name) }).select("id").single()).id as string;
 
 export async function loadUnderstandContext(): Promise<{ parties: PartyRef[]; materials: MaterialRef[] }> {
   const raw = await withCache("understand", async () => {
-    const [p, s] = await Promise.all([supabase.from("parties").select("id,name,nicknames"), supabase.from("sites").select("id,name,party_id")]);
+    const [p, s] = await Promise.all([(async () => { const r = await supabase.from("parties").select("id,name,nicknames,kind"); return r.error ? supabase.from("parties").select("id,name,nicknames") : r; })(), supabase.from("sites").select("id,name,party_id")]);
     if (p.error) throw p.error;
     if (s.error) throw s.error;
     return { p: p.data ?? [], s: s.data ?? [] };
   });
   const materials = await loadMaterials();
   const parties: PartyRef[] = raw.p.map((x: any) => ({
-    id: x.id, name: x.name, nicknames: x.nicknames ?? [],
+    id: x.id, name: x.name, nicknames: x.nicknames ?? [], kind: x.kind === "supplier" ? "supplier" : "customer",
     sites: raw.s.filter((y: any) => y.party_id === x.id).map((y: any) => ({ id: y.id, name: y.name })),
   }));
   return { parties, materials };
@@ -230,14 +235,14 @@ export async function logReminder(businessId: string, partyId: string, amount: n
 
 // ───────── reports ─────────
 export interface ReportData {
-  businessName: string; parties: { id: string; name: string; opening: number }[]; entries: Entry[];
+  businessName: string; parties: { id: string; name: string; opening: number; kind?: PartyKind }[]; entries: Entry[];
   materials: Record<string, { name: string; category: string | null }>; sites: Record<string, string>;
 }
 /** Everything the report builder needs: all parties, active entries with lines, item and site names. */
 export async function loadReportData(): Promise<ReportData> {
   const [b, p, m, s, e] = await Promise.all([
     supabase.from("businesses").select("name").limit(1).maybeSingle(),
-    supabase.from("parties").select("id,name,opening_balance"),
+    (async () => { const r = await supabase.from("parties").select("id,name,opening_balance,kind"); return r.error ? supabase.from("parties").select("id,name,opening_balance") : r; })(),
     supabase.from("materials").select("id,name,category"),
     supabase.from("sites").select("id,name"),
     supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,entry_lines(material_id,quantity,unit,rate,gst_bp)").eq("status", "active").order("entry_date").limit(20000),
@@ -245,7 +250,7 @@ export async function loadReportData(): Promise<ReportData> {
   for (const r of [b, p, m, s, e]) if (r.error) throw r.error;
   return {
     businessName: b.data?.name ?? "Munim",
-    parties: (p.data ?? []).map((x) => ({ id: x.id, name: x.name, opening: Number(x.opening_balance) })),
+    parties: (p.data ?? []).map((x: any) => ({ id: x.id, name: x.name, opening: Number(x.opening_balance), kind: (x.kind === "supplier" ? "supplier" : "customer") as PartyKind })),
     entries: (e.data ?? []).map(toEntry),
     materials: Object.fromEntries((m.data ?? []).map((x) => [x.id, { name: x.name, category: x.category }])),
     sites: Object.fromEntries((s.data ?? []).map((x) => [x.id, x.name])),
@@ -263,8 +268,8 @@ export async function loadImportContext(partyId: string): Promise<{ sites: { id:
   if (e.error) throw e.error;
   return { sites: s.data ?? [], materials, existing: (e.data ?? []).map((x) => ({ date: x.entry_date, type: x.type as EntryType, amount: Number(x.amount) })) };
 }
-export const createPartyWithOpening = async (businessId: string, name: string, phone: string, openingPaise: number) =>
-  must(await supabase.from("parties").insert({ business_id: businessId, name: romanizeName(name), phone, opening_balance: openingPaise, preferred_language: "en" }).select("id").single()).id as string;
+export const createPartyWithOpening = async (businessId: string, name: string, phone: string, openingPaise: number, kind: PartyKind = "customer") =>
+  must(await supabase.from("parties").insert({ business_id: businessId, name: romanizeName(name), phone, opening_balance: openingPaise, preferred_language: "en", ...(kind === "supplier" ? { kind } : {}) }).select("id").single()).id as string;
 /** Asks the "scan-ledger" edge function (AI vision) to read a photo of a khata page. Returns its raw JSON text. */
 export async function scanPagePhoto(base64: string, mime: string): Promise<string> {
   const r = await supabase.functions.invoke("scan-ledger", { body: { image: base64, mime } });
@@ -298,7 +303,7 @@ export interface VoiceContext {
   businessId: string; parties: PartyRef[]; materials: MaterialRef[];
   info: Record<string, { name: string; opening: number; creditLimit: number | null }>; entries: Record<string, Entry[]>;
   /** everyone's balances and today's totals, for questions like "how much is outstanding in total?" */
-  overview: { parties: { id: string; name: string; balance: number }[]; todaySales: number; todayCollections: number };
+  overview: { parties: { id: string; name: string; balance: number; kind: PartyKind }[]; todaySales: number; todayCollections: number };
 }
 /** Everything the conversation needs, from the phone's copy if there is no internet. Entries still waiting to upload count. */
 export async function loadVoiceContext(): Promise<VoiceContext> {
@@ -308,7 +313,7 @@ export async function loadVoiceContext(): Promise<VoiceContext> {
   for (const en of pendingAsEntries(getItems())) (entries[en.partyId] ??= []).push(en);
   const info: VoiceContext["info"] = {};
   for (const x of raw.p) info[x.id] = { name: x.name, opening: Number(x.opening_balance), creditLimit: x.credit_limit === null ? null : Number(x.credit_limit) };
-  return { businessId: raw.b?.id ?? "", parties: u.parties, materials: u.materials, info, entries, overview: { parties: ov.parties.map((p) => ({ id: p.id, name: p.name, balance: p.balance })), todaySales: ov.todaySales, todayCollections: ov.todayCollections } };
+  return { businessId: raw.b?.id ?? "", parties: u.parties, materials: u.materials, info, entries, overview: { parties: ov.parties.map((p) => ({ id: p.id, name: p.name, balance: p.balance, kind: p.kind })), todaySales: ov.todaySales, todayCollections: ov.todayCollections } };
 }
 
 /** The owner edits the line shown under the business name (RLS lets only the owner update the business). */

@@ -52,7 +52,7 @@ describe("Munim does commands (prepares or opens; the owner taps)", () => {
     expect(mk().heard("reports kholo").action).toEqual({ kind: "goto", screen: "reports" });
     expect(mk().heard("Santosh ko reminder bhejo").action).toEqual({ kind: "remind", partyId: "p1" });
     expect(mk("p2").heard("remind this customer").action).toEqual({ kind: "remind", partyId: "p2" });
-    expect(mk().heard("naya customer Rahul Patil 9876543210").action).toEqual({ kind: "newParty", name: "Rahul Patil", phone: "9876543210" });
+    expect(mk().heard("naya customer Rahul Patil 9876543210").action).toEqual({ kind: "newParty", name: "Rahul Patil", phone: "9876543210", party: "customer" });
   });
 });
 

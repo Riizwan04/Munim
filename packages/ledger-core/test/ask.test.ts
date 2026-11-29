@@ -12,7 +12,7 @@ const data: AskData = { today: "2026-11-15", materials, entries: E, parties: [
 describe("ask tools: read-only, computed by code, on the owner's data only", () => {
   it("find_party and party_overview", () => {
     const m = (runAskTool("find_party", { query: "santosh" }, data) as any).matches;
-    expect(m).toEqual([{ party_id: "p1", name: "Santosh Naik", balance_rupees: 1000 + 35500 + 28800 - 50000 }]);
+    expect(m).toEqual([{ party_id: "p1", name: "Santosh Naik", kind: "customer", balance_rupees: 1000 + 35500 + 28800 - 50000 }]);
     const o = runAskTool("party_overview", { party_id: "p1" }, data) as any;
     expect(o.balance_rupees).toBe(15300); expect(o.total_sales_rupees).toBe(64300); expect(o.total_payments_rupees).toBe(50000); expect(o.entries).toBe(3);
     expect(o.last_payment).toEqual({ date: "2026-11-12", amount_rupees: 50000, mode: "upi" }); expect(o.last_purchase.items).toEqual(["JSW"]);
@@ -23,7 +23,7 @@ describe("ask tools: read-only, computed by code, on the owner's data only", () 
     expect((runAskTool("list_entries", { include_cancelled: true, party_id: "p1" }, data) as any).count).toBe(4);
   });
   it("totals, ranking and item report", () => {
-    expect(runAskTool("totals", { from: "2026-11-01", to: "2026-11-30" }, data)).toMatchObject({ sales_rupees: 35500 + 28800 + 19000, payments_rupees: 50000 });
+    expect(runAskTool("totals", { from: "2026-11-01", to: "2026-11-30" }, data)).toMatchObject({ sales_rupees: 35500 + 28800 + 19000, payments_received_rupees: 50000 });
     expect((runAskTool("rank_parties", { by: "sales", from: "2026-11-01" }, data) as any).rows.map((r: any) => r.name)).toEqual(["Santosh Naik", "Moira Traders"]);
     expect((runAskTool("rank_parties", { by: "balance" }, data) as any).rows[0]).toMatchObject({ name: "Moira Traders", value: 26000 });
     const r = runAskTool("item_report", { item: "JSW" }, data) as any;

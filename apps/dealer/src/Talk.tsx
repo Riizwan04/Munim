@@ -1,4 +1,4 @@
-import { romanizeName, type AssistantAction } from "@munim/ledger-core";
+import { romanizeName, type AssistantAction, type PartyKind } from "@munim/ledger-core";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import type { ResolvedEntry, SpeakLang } from "@munim/ledger-core";
@@ -17,8 +17,9 @@ const toSpeak = (l: string): SpeakLang => (l === "en" ? "en" : "hi");
 export function Talk({ businessId, onClose, onType, onManual, onAction, currentPartyId, initial, onPartyCreated, assistantName }: { assistantName?: string; businessId: string; onClose: () => void; onType: () => void; onManual: (draft: ResolvedEntry) => void; onAction: (a: AssistantAction) => void; currentPartyId?: string; initial?: string; onPartyCreated: (partyId: string) => void }) {
   const t = useTheme();
   const { tr, ta, asst, setAsst } = useI18n();
+  const [npKind, setNpKind] = useState<PartyKind>("customer");
   const [newParty, setNewParty] = useState(false); // "new customer" asked for by voice: the form is shown, the owner taps Create
-  const c = useConversation(toSpeak(asst), { assistantName, currentPartyId, onAction: (a) => { if (a.kind === "newParty") { setNp({ name: a.name ?? "", phone: a.phone ?? "" }); setNewParty(true); } else onAction(a); } });
+  const c = useConversation(toSpeak(asst), { assistantName, currentPartyId, onAction: (a) => { if (a.kind === "newParty") { setNp({ name: a.name ?? "", phone: a.phone ?? "" }); setNpKind(a.party ?? "customer"); setNewParty(true); } else onAction(a); } });
   const { st } = c;
   const [showHeard, setShowHeard] = useState(false);
   const [np, setNp] = useState({ name: "", phone: "" });
@@ -101,8 +102,8 @@ export function Talk({ businessId, onClose, onType, onManual, onAction, currentP
               <Field label={tr("add.phone")} nativeID="tk-phone" keyboardType="phone-pad" value={np.phone} onChangeText={(v) => setNp({ ...np, phone: v })} />
             </Row>
             <Row wrap={false}>
-              <Btn label={tr("talk.addParty")} disabled={!np.name.trim() || np.phone.trim().length < 8} onPress={async () => {
-                try { const id = await createParty(businessId, romanizeName(np.name), np.phone.trim()); setNp({ name: "", phone: "" }); if (newParty && !st.view.unknownParty) { setNewParty(false); onPartyCreated(id); } else await c.partyAdded({ id, name: romanizeName(np.name), nicknames: [st.view.unknownParty!], sites: [] }); } catch { /* shown by the next step */ }
+              <Btn label={tr("talk.addParty")} disabled={!np.name.trim() || (npKind === "customer" && np.phone.trim().length < 8)} onPress={async () => {
+                try { const id = await createParty(businessId, romanizeName(np.name), np.phone.trim(), newParty && !st.view.unknownParty ? npKind : "customer"); setNp({ name: "", phone: "" }); if (newParty && !st.view.unknownParty) { setNewParty(false); onPartyCreated(id); } else await c.partyAdded({ id, name: romanizeName(np.name), nicknames: [st.view.unknownParty!], sites: [] }); } catch { /* shown by the next step */ }
               }} />
               <Btn kind="ghost" label={tr("talk.skip")} onPress={() => { if (newParty && !st.view.unknownParty) setNewParty(false); else void c.skip(); }} />
             </Row>

@@ -2,8 +2,8 @@ import { notifyParty } from "./notify";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import {
-  buildDraft, creditLimitWarning, entryEffect, partyBalance, rateLooksUnusual, suggestRate,
-  type DraftLine, type Entry, type EntryType, type MaterialRef, type PaymentMode, type Question, type ResolvedEntry,
+  buildDraft, creditLimitWarning, entryEffect, HAS_LINES, partyBalance, rateLooksUnusual, suggestRate,
+  type DraftLine, type Entry, type EntryType, type MaterialRef, type PartyKind, type PaymentMode, type Question, type ResolvedEntry,
 } from "@munim/ledger-core";
 import { createParty, createSite, editEntry, loadEntry, loadMaterials, loadPartyContext, saveEntry, type PartyRow } from "./data";
 import { localToday } from "./dates";
@@ -15,9 +15,12 @@ import { useI18n, type Key } from "./i18n";
 import { FONT, useTheme, HEAD } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
 
-const TYPES: EntryType[] = ["sale", "payment", "charge", "discount"];
+/** What can be entered: customers (you'll get) and suppliers (you'll give) each have their own kinds of entry. */
+const TYPES_FOR: Record<PartyKind, EntryType[]> = { customer: ["sale", "payment", "charge", "discount"], supplier: ["purchase", "payment_out", "charge", "discount"] };
 const MODES: PaymentMode[] = ["cash", "upi", "cheque", "bank"];
 const today = localToday;
+/** Which side an assistant-prepared entry belongs to, from the party it names. */
+const prefillKind = (r: ResolvedEntry | undefined, parties: PartyRow[]): PartyKind => parties.find((p) => p.id === r?.partyId)?.kind ?? "customer";
 const blank = (): DraftLine => ({ qty: "", rate: "" });
 
 type TA = (key: Key, vars?: Record<string, string | number>) => string;
@@ -48,9 +51,10 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
   const online = useReachable();
   const [materials, setMaterials] = useState<MaterialRef[]>([]);
   const [party, setParty] = useState<PartyRow | undefined>(initialParty);
+  const [side, setSide] = useState<PartyKind>(initialParty?.kind ?? prefillKind(prefill, parties));
   const [ctx, setCtx] = useState<{ sites: { id: string; name: string }[]; entries: Entry[] }>({ sites: [], entries: [] });
   const [siteId, setSiteId] = useState<string | null>(null);
-  const [type, setType] = useState<EntryType>("sale");
+  const [type, setType] = useState<EntryType>(initialParty?.kind === "supplier" ? "purchase" : "sale");
   const [date, setDate] = useState(today());
   const [lines, setLines] = useState<DraftLine[]>([blank()]);
   const [pick, setPick] = useState<number | null>(0); // which line's item picker is open
@@ -88,7 +92,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
     }).catch((e) => setErr(fe(e)));
   }, [editingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const isItems = type === "sale";
+  const isItems = type === "sale" || type === "purchase";
   const draft = useMemo(
     () => party ? buildDraft({ businessId, partyId: party.id, siteId, type, date, lines: isItems ? lines : [], amount, paymentMode: mode, source: prefill ? "voice" : "manual", transcript }, materials) : null,
     [party, businessId, siteId, type, date, lines, amount, mode, materials, isItems],
@@ -103,7 +107,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
     const others = editingId ? ctx.entries.filter((e) => e.id !== editingId) : ctx.entries;
     const before = partyBalance(party.opening, others);
     const p = draft.payload;
-    const asEntry: Entry = { id: "new", partyId: party.id, type: p.type, date: p.entry_date, status: "active", amount: p.type === "sale" ? undefined : p.amount,
+    const asEntry: Entry = { id: "new", partyId: party.id, type: p.type, date: p.entry_date, status: "active", amount: HAS_LINES(p.type) ? undefined : p.amount,
       lines: p.lines.map((l) => ({ materialId: l.material_id, quantity: l.quantity, unit: l.unit, rate: l.rate })), paymentMode: p.payment_mode ?? undefined };
     const eff = entryEffect(asEntry);
     return { before, after: before + eff, credit: creditLimitWarning({ currentBalance: before, newEntryEffect: eff, creditLimit: party.creditLimit }) };
@@ -162,18 +166,19 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
 
         {!review ? (<>
           <Section title={tr("add.party")}>
+            {!editingId && !initialParty ? <Row><Chip label={tr("side.customers")} on={side === "customer"} onPress={() => setSide("customer")} /><Chip label={tr("side.suppliers")} on={side === "supplier"} onPress={() => setSide("supplier")} /></Row> : null}
             <Row>
-              {partyList.map((p) => <Chip key={p.id} label={p.name} on={party?.id === p.id} onPress={() => { if (!editingId) { setParty(p); setSiteId(null); } }} />)}
+              {partyList.filter((p) => p.kind === side).map((p) => <Chip key={p.id} label={p.name} on={party?.id === p.id} onPress={() => { if (!editingId) { setParty(p); setSiteId(null); setType(p.kind === "supplier" ? "purchase" : "sale"); } }} />)}
               {!editingId && <Chip label={tr("add.newParty")} onPress={() => (online ? setNewParty({ name: "", phone: "" }) : setErr(tr("offline.newPartyOffline")))} />}
             </Row>
             {newParty && (
               <View style={{ gap: 8 }}>
                 <Row wrap={false}><Field label={tr("add.name")} nativeID="np-name" value={newParty.name} onChangeText={(v) => setNewParty({ ...newParty, name: v })} />
                   <Field label={tr("add.phone")} nativeID="np-phone" keyboardType="phone-pad" value={newParty.phone} onChangeText={(v) => setNewParty({ ...newParty, phone: v })} /></Row>
-                <Row><Btn label={tr("add.createParty")} disabled={!newParty.name.trim() || newParty.phone.trim().length < 8} onPress={async () => {
+                <Row><Btn label={tr("add.createParty")} disabled={!newParty.name.trim() || (side === "customer" && newParty.phone.trim().length < 8)} onPress={async () => {
                   try {
-                    const id = await createParty(businessId, newParty.name.trim(), newParty.phone.trim());
-                    const p: PartyRow = { id, name: newParty.name.trim(), phone: newParty.phone.trim(), opening: 0, balance: 0, creditLimit: null, nicknames: [], language: "hi", overdueDays: null };
+                    const id = await createParty(businessId, newParty.name.trim(), newParty.phone.trim(), side);
+                    const p: PartyRow = { id, name: newParty.name.trim(), phone: newParty.phone.trim(), opening: 0, balance: 0, creditLimit: null, nicknames: [], language: "hi", overdueDays: null, kind: side };
                     setPartyList([...partyList, p]); setParty(p); setNewParty(null);
                   } catch (e: any) { setErr(fe(e)); }
                 }} /><Btn kind="ghost" label={tr("common.nevermind")} onPress={() => setNewParty(null)} /></Row>
@@ -183,10 +188,10 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
 
           {party && (<>
             <Section title={tr("add.what")}>
-              <Row>{TYPES.map((k) => <Chip key={k} label={tr(`type.${k}` as Key)} on={type === k} onPress={() => !editingId && setType(k)} />)}</Row>
+              <Row>{TYPES_FOR[party.kind].map((k) => <Chip key={k} label={tr(`type.${k}` as Key)} on={type === k} onPress={() => !editingId && setType(k)} />)}</Row>
             </Section>
 
-            {type === "sale" && (
+            {(type === "sale" || type === "purchase") && (
               <Section title={tr("add.site")}>
                 <Row>
                   <Chip label={tr("common.none")} on={siteId === null} onPress={() => setSiteId(null)} />
@@ -253,7 +258,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
             {!isItems && (
               <Section title="Amount">
                 <Field label={tr("add.amountField")} nativeID="amount" keyboardType="decimal-pad" value={amount} onChangeText={(v) => { setTouched(true); setAmount(v); }} />
-                {type === "payment" && <Row>{MODES.map((k) => <Chip key={k} label={tr(`mode.${k}` as Key)} on={mode === k} onPress={() => setMode(k)} />)}</Row>}
+                {(type === "payment" || type === "payment_out") && <Row>{MODES.map((k) => <Chip key={k} label={tr(`mode.${k}` as Key)} on={mode === k} onPress={() => setMode(k)} />)}</Row>}
               </Section>
             )}
 
@@ -278,7 +283,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
               const m = materials.find((x) => x.id === l.material_id);
               return <Text key={i} style={{ fontSize: FONT.body + 1, color: t.fg }}>{ta("rv.line", { name: m?.name ?? "", qty: l.quantity / 1000, unit: l.unit, rate: rupee(l.rate), total: rupee(l.line_total) })}</Text>;
             })}
-            {type !== "sale" && <Text style={{ fontSize: FONT.body + 1, color: t.fg }}>{tr(`type.${type}` as Key)}{mode ? ` · ${tr(`mode.${mode}` as Key)}` : ""}: <Text style={{ fontWeight: "700" }}>{rupee(draft!.total)}</Text></Text>}
+            {!isItems && <Text style={{ fontSize: FONT.body + 1, color: t.fg }}>{tr(`type.${type}` as Key)}{mode ? ` · ${tr(`mode.${mode}` as Key)}` : ""}: <Text style={{ fontWeight: "700" }}>{rupee(draft!.total)}</Text></Text>}
             <View style={{ borderTopWidth: 2, borderColor: t.ink, paddingTop: 12, gap: 4 }}>
               <Text style={{ fontSize: FONT.body, color: t.muted }}>{ta("rv.entryTotal", { v: rupee(draft!.total) })}</Text>
               <Text style={{ fontSize: FONT.body, color: t.muted }}>{ta("rv.oldBalance", { v: rupee(preview!.before) })}</Text>
