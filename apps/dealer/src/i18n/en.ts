@@ -373,6 +373,7 @@ export const en = {
   "type.payment_out": "Payment made",
   "side.customers": "Customers",
   "side.suppliers": "Suppliers",
+  "s2.voiceTest": "Test the voice service",
   "tk.title": "Own truck",
   "tk.add": "+ Trip",
   "tk.plant": "Plant / warehouse",

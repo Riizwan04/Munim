@@ -1,4 +1,5 @@
 import type { SpeakLang } from "@munim/ledger-core";
+import { pauseSarvam, sarvamListen, sarvamUsable } from "./sarvam";
 
 /**
  * Munim's ears: the phone's own speech recognition (free). On Android/iPhone apps it uses the system recogniser; in the
@@ -13,10 +14,10 @@ function getMod(): any {
   try { mod = require("expo-speech-recognition").ExpoSpeechRecognitionModule ?? null; } catch { mod = null; }
   return mod;
 }
-export function sttAvailable(): boolean { try { return !!getMod()?.isRecognitionAvailable?.(); } catch { return false; } }
+export function sttAvailable(): boolean { if (sarvamUsable()) return true; try { return !!getMod()?.isRecognitionAvailable?.(); } catch { return false; } }
 
 export type ListenFailure = "no-speech" | "denied" | "network" | "unsupported" | "language" | "aborted" | "error";
-export type ListenResult = { ok: true; text: string } | { ok: false; reason: ListenFailure };
+export type ListenResult = { ok: true; text: string; /** the language heard, when the speech service tells (Sarvam) */ lang?: SpeakLang } | { ok: false; reason: ListenFailure };
 export interface Listener { promise: Promise<ListenResult>; stop(): void; abort(): void }
 
 const END_SILENCE_MS = 1600;   // how long a silence after the last words means "I am done"
@@ -24,8 +25,21 @@ const mapError = (code: string): ListenFailure =>
   code === "not-allowed" || code === "service-not-allowed" ? "denied" : code === "no-speech" || code === "speech-timeout" ? "no-speech"
   : code === "network" ? "network" : code === "language-not-supported" ? "language" : code === "aborted" ? "aborted" : "error";
 
-/** Listens for one utterance and resolves with what was said. */
+/** Listens for one utterance and resolves with what was said: Sarvam when it is on and reachable, otherwise the phone's own recogniser. */
 export function listen(lang: SpeakLang, onPartial?: (t: string) => void): Listener {
+  if (!sarvamUsable()) return listenOnPhone(lang, onPartial);
+  const s = sarvamListen(lang);
+  let phone: Listener | null = null;
+  const promise = s.promise.then((r): ListenResult | Promise<ListenResult> => {
+    if (r.ok || r.reason === "no-speech" || r.reason === "denied" || r.reason === "aborted") return r;
+    pauseSarvam();                                   // Sarvam could not hear: the phone's recogniser takes over (say it again)
+    phone = listenOnPhone(lang, onPartial);
+    return phone.promise;
+  });
+  return { promise, stop: () => (phone ?? s).stop(), abort: () => (phone ?? s).abort() };
+}
+
+function listenOnPhone(lang: SpeakLang, onPartial?: (t: string) => void): Listener {
   const m = getMod();
   let settle!: (r: ListenResult) => void;
   const promise = new Promise<ListenResult>((res) => { settle = res; });

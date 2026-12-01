@@ -1,3 +1,5 @@
+import { sarvamOn } from "./voice/sarvam";
+import { supabase } from "./supabase";
 import { useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import Constants from "expo-constants";
@@ -24,6 +26,7 @@ interface Props {
  * something to save; leaving with unsaved changes asks first.
  */
 export function Settings({ onBack, businessId, tagline, business, assistantName, onSaved, handsFree, onHandsFree }: Props) {
+  const [voiceNote, setVoiceNote] = useState("");
   const t = useTheme();
   const { tr, ui, asst, setUi, setAsst } = useI18n();
   const { mode, setMode } = useThemeMode();
@@ -117,6 +120,15 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
           <Switch value={handsFree} onValueChange={onHandsFree} accessibilityLabel={tr("s2.hands")} trackColor={{ true: t.paid, false: t.line }} />
         </View>
       </Group>
+      {sarvamOn() ? (
+        <>
+          <Btn kind="ghost" label={tr("s2.voiceTest")} onPress={async () => {
+            setVoiceNote("…");
+            try { const r = await supabase.functions.invoke("sarvam", { body: { op: "ping" } }); setVoiceNote(r.error ? String(r.error.message) : Object.entries(r.data ?? {}).map(([k, v]) => `${k}: ${v}`).join("\n")); } catch (e: any) { setVoiceNote(String(e?.message ?? e)); }
+          }} />
+          {voiceNote ? <Text style={{ fontSize: 12.5, color: t.muted }} selectable testID="voice-test">{voiceNote}</Text> : null}
+        </>
+      ) : null}
     </>);
   } else if (page === "language") {
     body = (<Group>{LANGS.map((l, i) => <Tick key={l.k} label={l.label} on={ui === l.k} onPress={() => setUi(l.k)} last={i === LANGS.length - 1} />)}</Group>);

@@ -362,6 +362,7 @@ export const mr: Record<Key, string> = {
   "type.payment_out": "पेमेंट दिले",
   "side.customers": "ग्राहक",
   "side.suppliers": "पुरवठादार",
+  "s2.voiceTest": "व्हॉइस सेवा तपासा",
   "tk.title": "स्वतःचा ट्रक",
   "tk.add": "+ फेरी",
   "tk.plant": "प्लांट / गोदाम",

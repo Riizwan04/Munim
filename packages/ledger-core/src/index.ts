@@ -28,3 +28,4 @@ export * from "./importTable";
 export * from "./dailyBook";
 export * from "./rickshaw";
 export * from "./truck";
+export * from "./askPlan";

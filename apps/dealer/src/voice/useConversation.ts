@@ -73,6 +73,7 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
       heardLog.current.push(r.text);
       patch({ orb: "thinking", heard: r.text });
       const dlg = d.current!;
+      if (r.lang) { dlg.setLang(r.lang); langRef.current = r.lang; } // the answer comes back in the language of the question
       // a new sentence (not an answer to one question) is read as a whole by the AI when it is switched on
       const fresh = dlg.phase === "await_entries" || dlg.phase === "await_more" || dlg.phase === "idle";
       const parsed = fresh && ctx.current ? await understandRemote(r.text, { parties: ctx.current.parties, materials: ctx.current.materials }) : null;
