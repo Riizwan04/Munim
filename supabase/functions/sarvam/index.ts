@@ -2,8 +2,8 @@
 // Ops (JSON body {op, ...}):  stt {audio: base64, mime}  →  {text, lang}      tts {text, lang}  →  {audio: base64, mime}
 //                             chat {messages}  →  {text}                      ping  →  checks every model and says which work
 // Secrets (Supabase → Edge Functions → Secrets):  SARVAM_API_KEY (required)
-//   optional: SARVAM_STT_MODEL (default saaras:v3), SARVAM_TTS_MODEL (default bulbul:v2), SARVAM_TTS_SPEAKER (default anushka),
-//             SARVAM_CHAT_MODEL (default sarvam-30b), SARVAM_DAILY_CAP (calls per person per day, default 400)
+//   optional: SARVAM_STT_MODEL (default saaras:v3), SARVAM_TTS_MODEL (default bulbul:v3), SARVAM_TTS_SPEAKER (default priya),
+//             SARVAM_CHAT_MODEL (default sarvam-105b), SARVAM_DAILY_CAP (calls per person per day, default 400)
 // Turn "Verify JWT" OFF for this function (it checks the signed-in owner itself). The key never reaches the phone. NOT YET DEPLOYED.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -40,7 +40,7 @@ const clip = (t: string) => { const s = t.trim(); if (s.length <= 480) return s;
 async function tts(text: string, lang: string) {
   const r = await sv("/text-to-speech", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text: clip(text), target_language_code: LANGS[lang] ?? "en-IN", model: env("SARVAM_TTS_MODEL", "bulbul:v2"), speaker: env("SARVAM_TTS_SPEAKER", "anushka"), speech_sample_rate: 22050 }),
+    body: JSON.stringify({ text: clip(text), target_language_code: LANGS[lang] ?? "en-IN", model: env("SARVAM_TTS_MODEL", "bulbul:v3"), speaker: env("SARVAM_TTS_SPEAKER", "priya"), speech_sample_rate: 22050 }),
   });
   const audio = Array.isArray(r?.audios) ? r.audios[0] : null;
   if (!audio) throw new Error("no audio returned");
@@ -49,7 +49,7 @@ async function tts(text: string, lang: string) {
 async function chat(messages: { role: string; content: string }[]) {
   const r = await sv("/v1/chat/completions", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: env("SARVAM_CHAT_MODEL", "sarvam-30b"), messages: messages.slice(-12), temperature: 0.2, max_tokens: 600 }),
+    body: JSON.stringify({ model: env("SARVAM_CHAT_MODEL", "sarvam-105b"), messages: messages.slice(-12), temperature: 0.2, max_tokens: 600 }),
   });
   return { text: String(r?.choices?.[0]?.message?.content ?? "").trim() };
 }
@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
       const out: Record<string, string> = {};
       for (const [k, f] of [["tts", () => tts("Namaste", "hi")], ["chat", () => chat([{ role: "user", content: "Say hi" }])]] as [string, () => Promise<unknown>][]) { try { await f(); out[k] = "ok"; } catch (e) { out[k] = String((e as Error).message); } }
       out.stt = "send audio to test";
-      out.models = `${env("SARVAM_STT_MODEL", "saaras:v3")} / ${env("SARVAM_TTS_MODEL", "bulbul:v2")} / ${env("SARVAM_CHAT_MODEL", "sarvam-30b")}`;
+      out.models = `${env("SARVAM_STT_MODEL", "saaras:v3")} / ${env("SARVAM_TTS_MODEL", "bulbul:v3")} / ${env("SARVAM_CHAT_MODEL", "sarvam-105b")}`;
       return json(out);
     }
 
