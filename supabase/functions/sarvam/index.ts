@@ -2,7 +2,7 @@
 // Ops (JSON body {op, ...}):  stt {audio: base64, mime}  →  {text, lang}      tts {text, lang}  →  {audio: base64, mime}
 //                             chat {messages}  →  {text}                      ping  →  checks every model and says which work
 // Secrets (Supabase → Edge Functions → Secrets):  SARVAM_API_KEY (required)
-//   optional: SARVAM_STT_MODEL (default saaras:v3; saarika:v2.5 also transcribes), SARVAM_STT_MODE (saaras only, default transcribe), SARVAM_STT_LANG (default unknown = detect), SARVAM_TTS_MODEL (default bulbul:v3), SARVAM_TTS_SPEAKER (default priya),
+//   optional: SARVAM_STT_MODEL (default saaras:v4), SARVAM_STT_MODE (saaras only, default codemix; transcribe = all in native script), SARVAM_STT_LANG (default unknown = detect), SARVAM_TTS_MODEL (default bulbul:v3), SARVAM_TTS_SPEAKER (default priya),
 //             SARVAM_CHAT_MODEL (default sarvam-105b), SARVAM_DAILY_CAP (calls per person per day, default 400)
 // Turn "Verify JWT" OFF for this function (it checks the signed-in owner itself). The key never reaches the phone. NOT YET DEPLOYED.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -23,16 +23,20 @@ async function sv(path: string, init: RequestInit) {
 }
 const b64ToBytes = (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 
-async function stt(audio: string, mime: string) {
+async function stt(audio: string, mime: string, keyterms: unknown) {
   const bytes = b64ToBytes(audio);
   if (bytes.length > 4_000_000) throw new Error("audio too long");
   const ext = /ogg/.test(mime) ? "ogg" : /mp4|m4a|aac/.test(mime) ? "m4a" : /wav/.test(mime) ? "wav" : /mpeg|mp3/.test(mime) ? "mp3" : "webm";
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: mime || "audio/webm" }), `speech.${ext}`);
-  const model = env("SARVAM_STT_MODEL", "saaras:v3");
+  const model = env("SARVAM_STT_MODEL", "saaras:v4");
   form.append("model", model);
   form.append("language_code", env("SARVAM_STT_LANG", "unknown"));   // "unknown" = detect: the language of the question decides the language of the answer
-  if (/^saaras/i.test(model)) form.append("mode", env("SARVAM_STT_MODE", "transcribe")); // Saaras can also TRANSLATE to English: we want the words as spoken
+  // codemix = Hindi words in Devanagari and English words ("bag", "cement") in English letters: what a shop says. (Saaras can also TRANSLATE to English: we never want that.)
+  if (/^saaras/i.test(model)) form.append("mode", env("SARVAM_STT_MODE", "codemix"));
+  // the shop's own words (item, customer, unit names) bias recognition; Saaras v4 only: up to 50, each up to 64 characters
+  const terms = Array.isArray(keyterms) ? [...new Set(keyterms.filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 64)).filter((x) => x.length >= 2))].slice(0, 50) : [];
+  if (terms.length && /^saaras:v4/i.test(model)) form.append("keyterms", JSON.stringify(terms));
   const r = await sv("/speech-to-text", { method: "POST", body: form });
   return { text: String(r?.transcript ?? "").trim(), lang: short(String(r?.language_code ?? "")), code: String(r?.language_code ?? ""), model };
 }
@@ -70,7 +74,7 @@ Deno.serve(async (req) => {
       const out: Record<string, string> = {};
       for (const [k, f] of [["tts", () => tts("Namaste", "hi")], ["chat", () => chat([{ role: "user", content: "Say hi" }])]] as [string, () => Promise<unknown>][]) { try { await f(); out[k] = "ok"; } catch (e) { out[k] = String((e as Error).message); } }
       out.stt = "send audio to test";
-      out.models = `${env("SARVAM_STT_MODEL", "saaras:v3")} / ${env("SARVAM_TTS_MODEL", "bulbul:v3")} / ${env("SARVAM_CHAT_MODEL", "sarvam-105b")}`;
+      out.models = `${env("SARVAM_STT_MODEL", "saaras:v4")} / ${env("SARVAM_TTS_MODEL", "bulbul:v3")} / ${env("SARVAM_CHAT_MODEL", "sarvam-105b")}`;
       return json(out);
     }
 
@@ -82,7 +86,7 @@ Deno.serve(async (req) => {
       if (!error && Number(n) > Number(env("SARVAM_DAILY_CAP", "400"))) return json({ error: "cap" }, 429);
     }
 
-    if (op === "stt") { if (typeof body.audio !== "string") return json({ error: "bad audio" }, 400); return json(await stt(body.audio, String(body.mime ?? ""))); }
+    if (op === "stt") { if (typeof body.audio !== "string") return json({ error: "bad audio" }, 400); return json(await stt(body.audio, String(body.mime ?? ""), body.keyterms)); }
     if (op === "tts") { if (typeof body.text !== "string" || !body.text.trim() || body.text.length > 1500) return json({ error: "bad text" }, 400); return json(await tts(body.text, String(body.lang ?? "en"))); }
     if (op === "chat") { if (!Array.isArray(body.messages)) return json({ error: "bad messages" }, 400); return json(await chat(body.messages)); }
     return json({ error: "unknown op" }, 400);

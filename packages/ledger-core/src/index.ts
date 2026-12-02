@@ -30,3 +30,5 @@ export * from "./rickshaw";
 export * from "./truck";
 export * from "./askPlan";
 export * from "./voiceForms";
+export * from "./voiceLang";
+export * from "./keyterms";

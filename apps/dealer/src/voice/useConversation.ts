@@ -3,12 +3,13 @@ import { localToday as today0 } from "../dates";
 import { understandRemote } from "../ai";
 import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Dialogue, renderSay, type AskData, type AssistantAction, type FormKind, type VoiceScreen, type DialogueCtx, type EntryPayload, type Output, type PartyRef, type SpeakLang, type View } from "@munim/ledger-core";
+import { buildKeyterms, Dialogue, renderSay, type AskData, type AssistantAction, type FormKind, type VoiceScreen, type DialogueCtx, type EntryPayload, type Output, type PartyRef, type SpeakLang, type View } from "@munim/ledger-core";
 import { loadVoiceContext, type VoiceContext } from "../data";
 import { localToday } from "../dates";
 import { fe } from "../errors";
 import { translate, type Key } from "../i18n";
 import { discardItem, enqueueEntry, getItems, syncNow } from "../offline/outbox";
+import { setSarvamKeyterms } from "./sarvam";
 import { listen, sttAvailable, type Listener } from "./stt";
 import { speak, stopSpeaking, voiceAvailable } from "./tts";
 
@@ -99,6 +100,7 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
     try {
       const c = await loadVoiceContext();
       ctx.current = c;
+      setSarvamKeyterms(buildKeyterms({ materials: c.materials, parties: c.parties, drivers: c.drivers })); // the shop's own words help the speech recogniser
       const dctx: DialogueCtx = {
         businessId: c.businessId, today: localToday(), parties: c.parties, materials: c.materials, currentPartyId: opts.currentPartyId, drivers: c.drivers, hints: () => hintsRef.current, overview: () => c.overview, assistantName: opts.assistantName, canAsk: askEnabled(),
         partyInfo: (id) => c.info[id] ?? { name: id, opening: 0, creditLimit: null }, partyEntries: (id) => c.entries[id] ?? [],

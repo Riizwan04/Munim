@@ -40,7 +40,7 @@ export const en = {
   "q.partyWhich": "Which {spoken}? Choose below.", "q.partyUnknown": "\"{spoken}\" is not in your parties. Create a new party?",
   "q.partyAsk": "Which party is this for?", "q.site": "I couldn't find the site \"{spoken}\". Choose one or add a new site.",
   "q.materialWhich": "Item {n}: which {spoken}? {options}", "q.materialNone": "Item {n}: I couldn't find \"{spoken}\". Please choose.",
-  "q.unit": "Item {n}: in which unit? ({options})", "q.qty": "Item {n}: how much?", "q.rate": "Item {n}: what is the rate (₹ per unit)?",
+  "q.unit": "Item {n}: which unit?", "q.qty": "Item {n}: how much?", "q.rate": "Item {n}: what is the rate (₹ per unit)?",
   "q.amount": "How much money?", "q.mode": "How was it paid? Cash / UPI / Cheque / Bank",
   "a.heard": "I heard: “{text}”", "a.allFound": "I have everything. Please check and confirm.", "a.queue": "Entry {i} of {n}",
   "rv.line": "{name}: {qty} {unit} × {rate} = {total}", "rv.entryTotal": "Entry total: {v}", "rv.oldBalance": "Old balance: {v}",

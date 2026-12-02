@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import type { SpeakLang } from "@munim/ledger-core";
+import { languageOf, type SpeakLang } from "@munim/ledger-core";
 import { supabase } from "../supabase";
 import type { Listener, ListenResult } from "./stt";
 
@@ -14,6 +14,9 @@ export const sarvamUsable = () => sarvamOn() && Date.now() >= pausedUntil;
 export const pauseSarvam = (ms = 5 * 60_000) => { pausedUntil = Date.now() + ms; };
 
 const CALL_TIMEOUT = 12000;
+/** The shop's own words (units, items, people): sent with every recording so Saaras v4 expects them. Set when the conversation starts. */
+let keyterms: string[] = [];
+export const setSarvamKeyterms = (k: string[]) => { keyterms = k.slice(0, 50); };
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   const r = await Promise.race([supabase.functions.invoke("sarvam", { body }), new Promise<null>((res) => setTimeout(() => res(null), CALL_TIMEOUT))]);
   if (!r || r.error || (r.data as any)?.error) throw new Error((r as any)?.data?.error ?? r?.error?.message ?? "timeout");
@@ -26,13 +29,6 @@ const NO_SPEECH_MS = 8000;   // nothing said at all
 const MAX_MS = 28000;        // Sarvam takes under 30 seconds per request
 
 const blobToB64 = (b: Blob) => new Promise<string>((res, rej) => { const f = new FileReader(); f.onload = () => res(String(f.result).split(",")[1] ?? ""); f.onerror = () => rej(new Error("read")); f.readAsDataURL(b); });
-
-/** The language of what was said: Devanagari letters mean Hindi or Marathi whatever code came back; Marathi has its own small words. */
-const MARATHI = /(आहे|आहेत|काय|किती|तुम्ही|मला|आम्ही|नाही|होते|केले|द्या|सांग)/;
-export function languageOf(text: string, code: string): SpeakLang {
-  if (/[\u0900-\u097F]/.test(text)) return MARATHI.test(text) && code !== "hi" ? "mr" : code === "mr" ? "mr" : "hi";
-  return code === "hi" ? "hi" : code === "mr" ? "mr" : "en";
-}
 
 /** Records until a real silence follows speech, then Sarvam turns it into text (and tells which language was spoken). */
 export function sarvamListen(_lang: SpeakLang): Listener & { lang?: SpeakLang } {
@@ -57,7 +53,7 @@ export function sarvamListen(_lang: SpeakLang): Listener & { lang?: SpeakLang } 
         if (!heardSpeech) { done({ ok: false, reason: "no-speech" }); return; }
         try {
           const blob = new Blob(chunks, { type: recorder?.mimeType || "audio/webm" });
-          const r = await call<{ text: string; lang: string; code?: string; model?: string }>({ op: "stt", audio: await blobToB64(blob), mime: blob.type });
+          const r = await call<{ text: string; lang: string; code?: string; model?: string }>({ op: "stt", audio: await blobToB64(blob), mime: blob.type, keyterms });
           if (!r.text) { done({ ok: false, reason: "no-speech" }); return; }
           const lang = languageOf(r.text, r.lang);
           out.lang = lang;

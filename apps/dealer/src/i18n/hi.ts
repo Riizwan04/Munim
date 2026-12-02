@@ -34,7 +34,7 @@ export const hi: Record<Key, string> = {
   "q.partyWhich": "कौन से {spoken}? नीचे से चुनिए।", "q.partyUnknown": "\"{spoken}\" नाम की पार्टी नहीं मिली। नई पार्टी बनाएँ?",
   "q.partyAsk": "यह किस पार्टी की एंट्री है?", "q.site": "\"{spoken}\" साइट नहीं मिली। चुनिए या नई साइट जोड़िए।",
   "q.materialWhich": "माल {n}: कौन सा {spoken}? {options}", "q.materialNone": "माल {n}: \"{spoken}\" नहीं मिला। कृपया चुनिए।",
-  "q.unit": "माल {n}: किस यूनिट में? ({options})", "q.qty": "माल {n}: कितना?", "q.rate": "माल {n}: भाव क्या है (₹ प्रति यूनिट)?",
+  "q.unit": "माल {n}: किस माप में?", "q.qty": "माल {n}: कितना?", "q.rate": "माल {n}: भाव क्या है (₹ प्रति यूनिट)?",
   "q.amount": "कितनी रकम?", "q.mode": "भुगतान कैसे मिला? नकद / UPI / चेक / बैंक",
   "a.heard": "मैंने सुना: “{text}”", "a.allFound": "सब मिल गया। कृपया देखकर पक्का कीजिए।", "a.queue": "एंट्री {i} / {n}",
   "rv.line": "{name}: {qty} {unit} × {rate} = {total}", "rv.entryTotal": "एंट्री का कुल: {v}", "rv.oldBalance": "पुराना बाकी: {v}",
