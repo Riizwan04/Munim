@@ -32,6 +32,8 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
   const [st, setSt] = useState<TalkState>({ orb: "loading", caption: "", heard: "", view: EMPTY_VIEW, problem: null, error: "", saving: false, lang: initialLang });
   const d = useRef<Dialogue | null>(null);
   const ctx = useRef<VoiceContext | null>(null);
+  const dctxRef = useRef<DialogueCtx | null>(null);   // what the Dialogue reads: refreshed in place when the shop's data changes
+  const loadedAt = useRef(0);
   const token = useRef(0);               // bumped whenever the owner interrupts, so a stale step stops quietly
   const listener = useRef<Listener | null>(null);
   const heardLog = useRef<string[]>([]);   // everything said while creating the current entry(ies): kept as proof with the entry
@@ -68,6 +70,17 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
     await hear(tok);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** The assistant stays open while entries are saved elsewhere (a trip, a purchase, a payment): reload the shop's data before answering, so an answer is never from an old copy. */
+  const refreshData = useCallback(async () => {
+    if (!dctxRef.current || Date.now() - loadedAt.current < 2500) return;
+    try {
+      const c = await loadVoiceContext();
+      ctx.current = c; loadedAt.current = Date.now();
+      dctxRef.current.parties = c.parties; dctxRef.current.materials = c.materials; dctxRef.current.drivers = c.drivers;
+      setSarvamKeyterms(buildKeyterms({ materials: c.materials, parties: c.parties, drivers: c.drivers }));
+    } catch { /* keep the copy we have (offline) */ }
+  }, []);
+
   const hear = useCallback(async (tok: number) => {
     if (tok !== token.current) return;
     if (!sttAvailable()) { patch({ orb: "idle", problem: "unsupported" }); return; }
@@ -79,6 +92,7 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
     if (tok !== token.current) return;
     if (r.ok) {
       heardLog.current.push(r.text);
+      await refreshData();
       patch({ orb: "thinking", heard: r.text });
       const dlg = d.current!;
       if (r.lang) { dlg.setLang(r.lang); langRef.current = r.lang; } // the answer comes back in the language of the question
@@ -90,7 +104,7 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
     } else if (r.reason === "no-speech") await play(d.current!.silence(), tok);
     else if (r.reason === "aborted") return;
     else patch({ orb: "idle", problem: r.reason === "denied" ? "denied" : r.reason === "network" ? "network" : r.reason === "language" ? "language" : "unsupported" });
-  }, [play]);
+  }, [play, refreshData]);
 
   /** Load the shop's data, then greet. Works from the phone's saved copy when offline. */
   /** `initial`: the sentence that woke Munim ("Munim, Santosh ka kitna baaki hai"): skip the greeting and answer it straight away. */
@@ -101,11 +115,14 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
       const c = await loadVoiceContext();
       ctx.current = c;
       setSarvamKeyterms(buildKeyterms({ materials: c.materials, parties: c.parties, drivers: c.drivers })); // the shop's own words help the speech recogniser
+      loadedAt.current = Date.now();
       const dctx: DialogueCtx = {
-        businessId: c.businessId, today: localToday(), parties: c.parties, materials: c.materials, currentPartyId: opts.currentPartyId, drivers: c.drivers, hints: () => hintsRef.current, overview: () => c.overview, assistantName: opts.assistantName, canAsk: askEnabled(),
-        partyInfo: (id) => c.info[id] ?? { name: id, opening: 0, creditLimit: null }, partyEntries: (id) => c.entries[id] ?? [],
+        businessId: c.businessId, today: localToday(), parties: c.parties, materials: c.materials, currentPartyId: opts.currentPartyId, drivers: c.drivers, hints: () => hintsRef.current, overview: () => ctx.current!.overview, assistantName: opts.assistantName, canAsk: askEnabled(),
+        partyInfo: (id) => ctx.current!.info[id] ?? { name: id, opening: 0, creditLimit: null }, partyEntries: (id) => ctx.current!.entries[id] ?? [],
       };
-      d.current = new Dialogue({ ...dctx, newId: () => Crypto.randomUUID() }, { lang: initialLang });
+      const full: DialogueCtx = { ...dctx, newId: () => Crypto.randomUUID() };
+      dctxRef.current = full;
+      d.current = new Dialogue(full, { lang: initialLang });
       if (!(await voiceAvailable(initialLang))) patch({ problem: "no-voice" });
       if (initial && initial.trim()) { d.current.start(); await play(d.current.heard(initial, (await understandRemote(initial, { parties: c.parties, materials: c.materials, currentPartyId: opts.currentPartyId })) ?? undefined), tok); }
       else { const o = d.current.start(); o.say = []; await play(o, tok); } // no "how can I help you" every time: it listens straight away
