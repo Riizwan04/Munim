@@ -108,7 +108,7 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
       d.current = new Dialogue({ ...dctx, newId: () => Crypto.randomUUID() }, { lang: initialLang });
       if (!(await voiceAvailable(initialLang))) patch({ problem: "no-voice" });
       if (initial && initial.trim()) { d.current.start(); await play(d.current.heard(initial, (await understandRemote(initial, { parties: c.parties, materials: c.materials, currentPartyId: opts.currentPartyId })) ?? undefined), tok); }
-      else await play(d.current.start(), tok);
+      else { const o = d.current.start(); o.say = []; await play(o, tok); } // no "how can I help you" every time: it listens straight away
     } catch (e) { patch({ orb: "idle", error: fe(e) }); }
   }, [initialLang, play]);
 

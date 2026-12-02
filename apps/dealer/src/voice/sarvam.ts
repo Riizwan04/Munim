@@ -10,8 +10,12 @@ import type { Listener, ListenResult } from "./stt";
  */
 export const sarvamOn = () => process.env.EXPO_PUBLIC_SARVAM_FUNCTION === "1" && Platform.OS === "web" && typeof window !== "undefined" && typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 let pausedUntil = 0;
+let lastError = "";
 export const sarvamUsable = () => sarvamOn() && Date.now() >= pausedUntil;
-export const pauseSarvam = (ms = 5 * 60_000) => { pausedUntil = Date.now() + ms; };
+/** Sarvam could not do something: the free phone voice takes over for a few minutes. The reason is shown on the assistant screen. */
+export const pauseSarvam = (reason = "error", ms = 5 * 60_000) => { pausedUntil = Date.now() + ms; lastError = reason.slice(0, 120); };
+/** What is listening and speaking right now (shown small on the assistant screen, so a silent fallback is never hidden). */
+export const sarvamStatus = () => (!sarvamOn() ? "" : Date.now() < pausedUntil ? `Phone voice (Sarvam paused: ${lastError})` : "Sarvam voice");
 
 const CALL_TIMEOUT = 12000;
 /** The shop's own words (units, items, people): sent with every recording so Saaras v4 expects them. Set when the conversation starts. */
@@ -58,9 +62,9 @@ export function sarvamListen(_lang: SpeakLang): Listener & { lang?: SpeakLang } 
           const lang = languageOf(r.text, r.lang);
           out.lang = lang;
           done({ ok: true, text: r.text, lang, detail: `${r.model ?? "?"} · ${r.code ?? r.lang}` });
-        } catch { done({ ok: false, reason: "network" }); }
+        } catch (e: any) { done({ ok: false, reason: "network", message: String(e?.message ?? e) }); }
       };
-      ctx = new AudioContext(); const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
+      ctx = new AudioContext(); void ctx.resume().catch(() => undefined); const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
       const buf = new Float32Array(an.fftSize);
       recorder.start(250);
       tick = setInterval(() => {
@@ -69,7 +73,7 @@ export function sarvamListen(_lang: SpeakLang): Listener & { lang?: SpeakLang } 
         if (rms > SPEECH_RMS) { heardSpeech = true; lastLoud = now; }
         if ((heardSpeech && now - lastLoud > END_SILENCE_MS) || (!heardSpeech && now - started > NO_SPEECH_MS) || now - started > MAX_MS) { try { recorder?.stop(); } catch { /* */ } }
       }, 100);
-    } catch (e: any) { done({ ok: false, reason: e?.name === "NotAllowedError" || e?.name === "SecurityError" ? "denied" : "unsupported" }); }
+    } catch (e: any) { done({ ok: false, reason: e?.name === "NotAllowedError" || e?.name === "SecurityError" ? "denied" : "unsupported", message: `${e?.name ?? "error"}: ${String(e?.message ?? "").slice(0, 80)}` }); }
   })();
   return out;
 }
@@ -99,5 +103,5 @@ export async function sarvamSpeak(text: string, lang: SpeakLang): Promise<void> 
 /** Free-text help from Sarvam's chat model (for questions the built-in rules cannot answer). Null when unavailable. */
 export async function sarvamChat(messages: { role: "system" | "user" | "assistant"; content: string }[]): Promise<string | null> {
   if (!sarvamUsable()) return null;
-  try { return (await call<{ text: string }>({ op: "chat", messages })).text || null; } catch { pauseSarvam(); return null; }
+  try { return (await call<{ text: string }>({ op: "chat", messages })).text || null; } catch (e: any) { pauseSarvam(String(e?.message ?? e)); return null; }
 }

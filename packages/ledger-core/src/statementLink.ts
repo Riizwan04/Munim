@@ -37,9 +37,9 @@ export function payloadToStatementInput(p: PublicStatementPayload, o: { from?: s
 /** WhatsApp message that carries the live link and tells the customer which code to enter. */
 export function linkMessage(a: { lang: Lang; businessName: string; partyName: string; url: string; balance?: number }): string {
   const bal = a.balance !== undefined ? formatINR(a.balance) : "";
-  if (a.lang === "mr") return `Namaskar ${a.partyName} ji,\n${a.businessName} cha tumcha hisheb ithe pahā:${bal ? `\nEkun baaki: ${bal}` : ""}\n${a.url}\n(Ughadtana tumchya phone numberche shevtche 4 ank taka.)\n— ${a.businessName}`;
-  if (a.lang === "en") return `Hello ${a.partyName} ji,\nSee your account with ${a.businessName} here:${bal ? `\nBalance due: ${bal}` : ""}\n${a.url}\n(When it asks, enter the last 4 digits of your phone number.)\n— ${a.businessName}`;
-  return `Namaste ${a.partyName} ji,\n${a.businessName} mein aapka poora hisaab yahan dekhein:${bal ? `\nKul baaki: ${bal}` : ""}\n${a.url}\n(Khulne par apne phone number ke aakhri 4 ank daaliye.)\n— ${a.businessName}`;
+  if (a.lang === "mr") return `Namaskar ${a.partyName},\n${a.businessName} cha tumcha hisheb ithe pahā:${bal ? `\nEkun baaki: ${bal}` : ""}\n${a.url}\n(Ughadtana tumchya phone numberche shevtche 4 ank taka.)\n— ${a.businessName}`;
+  if (a.lang === "en") return `Hello ${a.partyName},\nSee your account with ${a.businessName} here:${bal ? `\nBalance due: ${bal}` : ""}\n${a.url}\n(When it asks, enter the last 4 digits of your phone number.)\n— ${a.businessName}`;
+  return `Namaste ${a.partyName},\n${a.businessName} mein aapka poora hisaab yahan dekhein:${bal ? `\nKul baaki: ${bal}` : ""}\n${a.url}\n(Khulne par apne phone number ke aakhri 4 ank daaliye.)\n— ${a.businessName}`;
 }
 
 /** The link the customer opens. The token goes after "#", so it never reaches web-server logs or referrer headers. */

@@ -9,6 +9,7 @@ import { FONT, HEAD, useTheme } from "./theme";
 import { Tag } from "./Logo";
 import { Btn, Chip, Field, Row, Section } from "./ui";
 import { useConversation, type Orb } from "./voice/useConversation";
+import { sarvamStatus } from "./voice/sarvam";
 
 const VOICE_LANGS = LANGS.filter((l) => l.k !== "mr"); // Marathi speech comes later
 const toSpeak = (l: string): SpeakLang => (l === "en" ? "en" : "hi");
@@ -68,6 +69,7 @@ export function Talk({ businessId, onClose, onType, onManual, onAction, currentP
           <Text style={{ fontSize: FONT.small - 1, fontWeight: "800", color: orbColor[st.orb], textTransform: "uppercase", letterSpacing: 1.4 }}>{tr(label[st.orb])}</Text>
         </View>
 
+        {sarvamStatus() ? <Text style={{ fontSize: 11.5, color: t.muted, textAlign: "center" }} testID="voice-engine">{sarvamStatus()}</Text> : null}
         {st.caption ? <Text style={{ fontFamily: HEAD, fontSize: FONT.title - 2, color: t.fg, textAlign: "center", lineHeight: 32 }} testID="caption">{st.caption}</Text> : null}
         {problemText ? <Text style={{ fontSize: FONT.body, color: t.due, textAlign: "center" }} testID="problem">{problemText}</Text> : null}
         {st.error ? <Text style={{ fontSize: FONT.body, color: t.due, textAlign: "center" }}>{st.error}</Text> : null}

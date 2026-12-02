@@ -17,7 +17,7 @@ function getMod(): any {
 export function sttAvailable(): boolean { if (sarvamUsable()) return true; try { return !!getMod()?.isRecognitionAvailable?.(); } catch { return false; } }
 
 export type ListenFailure = "no-speech" | "denied" | "network" | "unsupported" | "language" | "aborted" | "error";
-export type ListenResult = { ok: true; text: string; /** the language heard, when the speech service tells (Sarvam) */ lang?: SpeakLang; /** for the test button: model and language code returned */ detail?: string } | { ok: false; reason: ListenFailure };
+export type ListenResult = { ok: true; text: string; /** the language heard, when the speech service tells (Sarvam) */ lang?: SpeakLang; /** for the test button: model and language code returned */ detail?: string } | { ok: false; reason: ListenFailure; message?: string };
 export interface Listener { promise: Promise<ListenResult>; stop(): void; abort(): void }
 
 const END_SILENCE_MS = 1600;   // how long a silence after the last words means "I am done"
@@ -32,7 +32,7 @@ export function listen(lang: SpeakLang, onPartial?: (t: string) => void): Listen
   let phone: Listener | null = null;
   const promise = s.promise.then((r): ListenResult | Promise<ListenResult> => {
     if (r.ok || r.reason === "no-speech" || r.reason === "denied" || r.reason === "aborted") return r;
-    pauseSarvam();                                   // Sarvam could not hear: the phone's recogniser takes over (say it again)
+    pauseSarvam(r.message ?? r.reason);              // Sarvam could not hear: the phone's recogniser takes over (say it again)
     phone = listenOnPhone(lang, onPartial);
     return phone.promise;
   });

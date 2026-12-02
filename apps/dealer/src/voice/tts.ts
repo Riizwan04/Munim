@@ -7,7 +7,7 @@ const LOCALE: Record<SpeakLang, string> = { en: "en-IN", hi: "hi-IN", mr: "mr-IN
 
 /** Speaks one line and returns when it is finished (or stopped, or failed: it never hangs). */
 export async function speak(text: string, lang: SpeakLang): Promise<void> {
-  if (text.trim() && sarvamUsable()) { try { await sarvamSpeak(text, lang); return; } catch { pauseSarvam(); } } // Sarvam first; the phone voice when it cannot
+  if (text.trim() && sarvamUsable()) { try { await sarvamSpeak(text, lang); return; } catch (e: any) { pauseSarvam(String(e?.message ?? e)); } } // Sarvam first; the phone voice when it cannot
   return speakOnPhone(text, lang);
 }
 function speakOnPhone(text: string, lang: SpeakLang): Promise<void> {

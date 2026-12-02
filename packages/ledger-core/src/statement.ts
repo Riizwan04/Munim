@@ -136,9 +136,8 @@ td{padding:7px 6px;border-bottom:1px solid #e6e9e1}.n{text-align:right;font-vari
 /** Polite payment reminder text (PRD §10). UPI pay link / statement link will be added when those exist. */
 export function reminderMessage(a: { lang: Lang; businessName: string; partyName: string; balance: Paise; overdueDays?: number | null }): string {
   const bal = formatINR(a.balance);
-  const d = a.overdueDays && a.overdueDays > 0 ? a.overdueDays : null;
-  const name = `${a.partyName} ji`;
-  if (a.lang === "mr") return `Namaskar ${name},\nTumcha ${bal} baaki aahe${d ? ` (sarvat juni entry ${d} divas)` : ""}. Kripaya lavkar bhugtan kara.\nDhanyavaad!\n— ${a.businessName}`;
-  if (a.lang === "en") return `Hello ${name},\nYour balance of ${bal} is due${d ? ` (oldest entry ${d} days)` : ""}. Kindly pay at your earliest convenience.\nThank you!\n— ${a.businessName}`;
-  return `Namaste ${name},\nAapka ${bal} baaki hai${d ? ` (sabse purani entry ${d} din)` : ""}. Kripya jaldi bhugtan karein.\nDhanyavaad!\n— ${a.businessName}`;
+  const name = a.partyName;   // just the name: no "ji", and no "oldest entry" remark
+  if (a.lang === "mr") return `Namaskar ${name},\nTumcha ${bal} baaki aahe. Kripaya lavkar bhugtan kara.\nDhanyavaad!\n— ${a.businessName}`;
+  if (a.lang === "en") return `Hello ${name},\nYour balance of ${bal} is due. Kindly pay at your earliest convenience.\nThank you!\n— ${a.businessName}`;
+  return `Namaste ${name},\nAapka ${bal} baaki hai. Kripya jaldi bhugtan karein.\nDhanyavaad!\n— ${a.businessName}`;
 }
