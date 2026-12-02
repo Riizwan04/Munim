@@ -384,6 +384,8 @@ export const en = {
   "side.customers": "Customers",
   "side.suppliers": "Suppliers",
   "s2.voiceTest": "Test the voice service",
+  "s2.speechTest": "Test speech (say a sentence)",
+  "s2.speakNow": "Speak now…",
   "tk.title": "Own truck",
   "tk.add": "+ Trip",
   "tk.plant": "Plant / warehouse",

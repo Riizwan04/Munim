@@ -2,7 +2,7 @@
 // Ops (JSON body {op, ...}):  stt {audio: base64, mime}  →  {text, lang}      tts {text, lang}  →  {audio: base64, mime}
 //                             chat {messages}  →  {text}                      ping  →  checks every model and says which work
 // Secrets (Supabase → Edge Functions → Secrets):  SARVAM_API_KEY (required)
-//   optional: SARVAM_STT_MODEL (default saaras:v3), SARVAM_TTS_MODEL (default bulbul:v3), SARVAM_TTS_SPEAKER (default priya),
+//   optional: SARVAM_STT_MODEL (default saaras:v3; saarika:v2.5 also transcribes), SARVAM_STT_MODE (saaras only, default transcribe), SARVAM_STT_LANG (default unknown = detect), SARVAM_TTS_MODEL (default bulbul:v3), SARVAM_TTS_SPEAKER (default priya),
 //             SARVAM_CHAT_MODEL (default sarvam-105b), SARVAM_DAILY_CAP (calls per person per day, default 400)
 // Turn "Verify JWT" OFF for this function (it checks the signed-in owner itself). The key never reaches the phone. NOT YET DEPLOYED.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -29,10 +29,12 @@ async function stt(audio: string, mime: string) {
   const ext = /ogg/.test(mime) ? "ogg" : /mp4|m4a|aac/.test(mime) ? "m4a" : /wav/.test(mime) ? "wav" : /mpeg|mp3/.test(mime) ? "mp3" : "webm";
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: mime || "audio/webm" }), `speech.${ext}`);
-  form.append("model", env("SARVAM_STT_MODEL", "saaras:v3"));
-  form.append("language_code", "unknown");           // the language of the question decides the language of the answer
+  const model = env("SARVAM_STT_MODEL", "saaras:v3");
+  form.append("model", model);
+  form.append("language_code", env("SARVAM_STT_LANG", "unknown"));   // "unknown" = detect: the language of the question decides the language of the answer
+  if (/^saaras/i.test(model)) form.append("mode", env("SARVAM_STT_MODE", "transcribe")); // Saaras can also TRANSLATE to English: we want the words as spoken
   const r = await sv("/speech-to-text", { method: "POST", body: form });
-  return { text: String(r?.transcript ?? "").trim(), lang: short(String(r?.language_code ?? "")) };
+  return { text: String(r?.transcript ?? "").trim(), lang: short(String(r?.language_code ?? "")), code: String(r?.language_code ?? ""), model };
 }
 
 /** Sarvam reads at most ~500 characters at a time: cut at a sentence end. */

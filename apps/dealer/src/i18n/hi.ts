@@ -373,6 +373,8 @@ export const hi: Record<Key, string> = {
   "side.customers": "ग्राहक",
   "side.suppliers": "सप्लायर",
   "s2.voiceTest": "वॉइस सेवा जाँचें",
+  "s2.speechTest": "बोलकर जाँचें (एक वाक्य बोलिए)",
+  "s2.speakNow": "अब बोलिए…",
   "tk.title": "अपना ट्रक",
   "tk.add": "+ फेरा",
   "tk.plant": "प्लांट / गोदाम",

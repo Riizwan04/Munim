@@ -17,7 +17,7 @@ function getMod(): any {
 export function sttAvailable(): boolean { if (sarvamUsable()) return true; try { return !!getMod()?.isRecognitionAvailable?.(); } catch { return false; } }
 
 export type ListenFailure = "no-speech" | "denied" | "network" | "unsupported" | "language" | "aborted" | "error";
-export type ListenResult = { ok: true; text: string; /** the language heard, when the speech service tells (Sarvam) */ lang?: SpeakLang } | { ok: false; reason: ListenFailure };
+export type ListenResult = { ok: true; text: string; /** the language heard, when the speech service tells (Sarvam) */ lang?: SpeakLang; /** for the test button: model and language code returned */ detail?: string } | { ok: false; reason: ListenFailure };
 export interface Listener { promise: Promise<ListenResult>; stop(): void; abort(): void }
 
 const END_SILENCE_MS = 1600;   // how long a silence after the last words means "I am done"

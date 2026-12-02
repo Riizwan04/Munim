@@ -27,6 +27,13 @@ const MAX_MS = 28000;        // Sarvam takes under 30 seconds per request
 
 const blobToB64 = (b: Blob) => new Promise<string>((res, rej) => { const f = new FileReader(); f.onload = () => res(String(f.result).split(",")[1] ?? ""); f.onerror = () => rej(new Error("read")); f.readAsDataURL(b); });
 
+/** The language of what was said: Devanagari letters mean Hindi or Marathi whatever code came back; Marathi has its own small words. */
+const MARATHI = /(आहे|आहेत|काय|किती|तुम्ही|मला|आम्ही|नाही|होते|केले|द्या|सांग)/;
+export function languageOf(text: string, code: string): SpeakLang {
+  if (/[\u0900-\u097F]/.test(text)) return MARATHI.test(text) && code !== "hi" ? "mr" : code === "mr" ? "mr" : "hi";
+  return code === "hi" ? "hi" : code === "mr" ? "mr" : "en";
+}
+
 /** Records until a real silence follows speech, then Sarvam turns it into text (and tells which language was spoken). */
 export function sarvamListen(_lang: SpeakLang): Listener & { lang?: SpeakLang } {
   let settle!: (r: ListenResult) => void;
@@ -50,11 +57,11 @@ export function sarvamListen(_lang: SpeakLang): Listener & { lang?: SpeakLang } 
         if (!heardSpeech) { done({ ok: false, reason: "no-speech" }); return; }
         try {
           const blob = new Blob(chunks, { type: recorder?.mimeType || "audio/webm" });
-          const r = await call<{ text: string; lang: string }>({ op: "stt", audio: await blobToB64(blob), mime: blob.type });
+          const r = await call<{ text: string; lang: string; code?: string; model?: string }>({ op: "stt", audio: await blobToB64(blob), mime: blob.type });
           if (!r.text) { done({ ok: false, reason: "no-speech" }); return; }
-          const lang: SpeakLang = r.lang === "hi" || r.lang === "mr" ? r.lang : "en";
+          const lang = languageOf(r.text, r.lang);
           out.lang = lang;
-          done({ ok: true, text: r.text, lang });
+          done({ ok: true, text: r.text, lang, detail: `${r.model ?? "?"} · ${r.code ?? r.lang}` });
         } catch { done({ ok: false, reason: "network" }); }
       };
       ctx = new AudioContext(); const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
