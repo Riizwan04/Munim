@@ -18,13 +18,13 @@ describe("plan loop", () => {
     const replies = ['{"tool":"find_party","input":{"query":"Brick"}}', '{"answer":"We owe Brick Co ₹500."}'];
     const ans = await askWithPlan(async (m) => { seen.push([...m]); return replies.shift() ?? null; }, "how much do we owe Brick", data, { lang: "en", name: "Munim" });
     expect(ans).toBe("We owe Brick Co ₹500.");
-    expect(seen[1]!.at(-1)!.content).toContain("TOOL RESULT");
-    expect(seen[1]!.at(-1)!.content).toContain("Brick Co");
+    expect(seen[1]![seen[1]!.length - 1]!.content).toContain("TOOL RESULT");
+    expect(seen[1]![seen[1]!.length - 1]!.content).toContain("Brick Co");
   });
   it("an unknown tool is refused and the model is told", async () => {
     const replies = ['{"tool":"delete_everything","input":{}}', '{"answer":"I can only read."}'];
     const seen: string[] = [];
-    const ans = await askWithPlan(async (m) => { seen.push(m.at(-1)!.content); return replies.shift() ?? null; }, "wipe it", data, { lang: "en", name: "M" });
+    const ans = await askWithPlan(async (m) => { seen.push(m[m.length - 1]!.content); return replies.shift() ?? null; }, "wipe it", data, { lang: "en", name: "M" });
     expect(ans).toBe("I can only read."); expect(seen[1]).toContain("unknown tool");
   });
   it("gives up (null) when the model never answers", async () => {

@@ -6,6 +6,8 @@ import { hasToken, sameWord } from "./phonetic";
 import { tokenize } from "./spoken";
 import { lastPayment, lastPurchase } from "./assistant";
 import type { Entry, EntryType } from "./types";
+import { driverOwed, driverSummary, type RickshawPayment, type RickshawTrip } from "./rickshaw";
+import { truckSummary, type TruckTrip } from "./truck";
 
 /**
  * "Ask anything about my business". An AI model reads the question and chooses among the READ-ONLY tools below; the tools run here, in code, on
@@ -13,7 +15,8 @@ import type { Entry, EntryType } from "./types";
  * Only the question and the tool results leave the phone. Nothing here can change, save, send or delete anything.
  */
 export interface AskParty { id: string; name: string; nicknames: string[]; opening: Paise; creditLimit: Paise | null; sites: { id: string; name: string }[]; /** customer (owes us) or supplier (we owe them); customer when missing */ kind?: "customer" | "supplier" }
-export interface AskData { today: string; parties: AskParty[]; entries: Entry[]; materials: MaterialRef[] }
+export interface AskDriver { id: string; name: string; opening: Paise; trips: RickshawTrip[]; payments: RickshawPayment[] }
+export interface AskData { today: string; parties: AskParty[]; entries: Entry[]; materials: MaterialRef[]; /** rickshaw drivers with their trips and payments */ drivers?: AskDriver[]; /** the own truck's trips */ truck?: TruckTrip[] }
 
 export interface ToolDef { name: string; description: string; input_schema: Record<string, unknown> }
 const str = (description: string) => ({ type: "string", description });
@@ -29,6 +32,8 @@ export const ASK_TOOLS: ToolDef[] = [
   { name: "rank_parties", description: "Rank customers or suppliers (top n, max 20) by: balance (who owes most / whom we owe most), sales or purchases, payments, or overdue_days, optionally within a date range. Use kind to choose customers or suppliers.", input_schema: { type: "object", properties: { kind: KIND, by: { type: "string", enum: ["balance", "sales", "purchases", "payments", "overdue_days"] }, from: date("first date"), to: date("last date"), n: { type: "integer" } }, required: ["by"] } },
   { name: "item_report", description: "For ONE item (brand): quantity sold per unit, sales amount, average and latest rate, and its top buyers, optionally within a date range.", input_schema: { type: "object", properties: { item: str("item name"), from: date("first date"), to: date("last date") }, required: ["item"] } },
   { name: "rate_history", description: "The rates one customer was charged for one item over time (newest first, max 20).", input_schema: { type: "object", properties: { party_id: str("customer id"), item: str("item name") }, required: ["party_id", "item"] } },
+  { name: "rickshaw_summary", description: "Rickshaw drivers (paid weekly or monthly): for ONE driver by name, or for all: how much we owe now, trips, fare, payments made, and the fare split by customer, optionally within a date range. Amounts are rupees.", input_schema: { type: "object", properties: { driver: str("driver name, empty for all drivers"), from: date("first date"), to: date("last date") } } },
+  { name: "truck_summary", description: "The shop's own truck: number of trips, quantity carried per unit and per cement type, and costs (diesel, driver, toll, other) within a date range. Amounts are rupees.", input_schema: { type: "object", properties: { from: date("first date"), to: date("last date") } } },
   { name: "list_items", description: "The shop's item list: name, category and units.", input_schema: { type: "object", properties: {} } },
 ];
 
@@ -135,6 +140,17 @@ export function runAskTool(name: string, input: Record<string, any>, d: AskData)
       const out: { date: string; item: string; rate_rupees: number; quantity: number; unit: string }[] = [];
       for (const e of active(d).filter((x) => x.partyId === input.party_id && x.type === "sale")) for (const l of e.lines ?? []) if (ids.includes(l.materialId)) out.push({ date: e.date, item: matName(d, l.materialId), rate_rupees: rupees(l.rate), quantity: l.quantity / 1000, unit: l.unit });
       return { rates: out.sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 20) };
+    }
+    case "rickshaw_summary": {
+      const want = String(input.driver ?? "").trim().toLowerCase();
+      const range = { from: typeof input.from === "string" ? input.from : undefined, to: typeof input.to === "string" ? input.to : d.today };
+      const ds = (d.drivers ?? []).filter((x) => !want || tokenize(x.name).some((w) => tokenize(want).some((q) => sameWord(q, w))));
+      if (!ds.length) return { error: "no such rickshaw driver", drivers: (d.drivers ?? []).map((x) => x.name) };
+      return { drivers: ds.map((x) => { const s = driverSummary(x.trips, x.payments, range); return { name: x.name, we_owe_now_rupees: rupees(driverOwed(x.opening, x.trips, x.payments)), trips: s.trips, fare_rupees: rupees(s.fare), paid_rupees: rupees(s.paid), by_customer: s.byCustomer.slice(0, 10).map((c) => ({ customer: c.customer, trips: c.trips, fare_rupees: rupees(c.fare) })) }; }) };
+    }
+    case "truck_summary": {
+      const s = truckSummary(d.truck ?? [], { from: typeof input.from === "string" ? input.from : undefined, to: typeof input.to === "string" ? input.to : d.today });
+      return { trips: s.trips, quantity: s.byUnit, by_cement: s.byCement, diesel_rupees: rupees(s.diesel), driver_rupees: rupees(s.driver), toll_rupees: rupees(s.toll), other_rupees: rupees(s.other), total_cost_rupees: rupees(s.cost) };
     }
     case "list_items":
       return { items: d.materials.slice(0, 200).map((m) => ({ name: m.name, category: m.category ?? null, units: m.units })) };

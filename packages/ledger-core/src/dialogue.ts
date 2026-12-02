@@ -21,7 +21,7 @@ import { heuristicUnderstand, normalizeUnit, resolveUtterance, unitOf, type Pars
 export type SayVar = string | number | { rupees: Paise } | { qty: number; unit: string } | { name: string; alt?: string } | { mode: PaymentMode } | { date: string } | { unit: string } | { prose: string } | { say: Say } | { list: { name: string; alt?: string }[] };
 export interface Say { key: string; vars?: Record<string, SayVar> }
 
-export type Phase = "idle" | "await_entries" | "asking" | "readback" | "correcting" | "await_more" | "ended" | "cmd_party" | "cmd_item";
+export type Phase = "idle" | "await_entries" | "asking" | "readback" | "correcting" | "await_more" | "ended" | "cmd_party" | "cmd_item" | "cmd_trip";
 export interface CardLine { name: string; qty: number; unit: string; rate: Paise; total: Paise; isNew?: boolean }
 export interface EntryCard {
   date: string; partyId: string; party: string; site?: string; type: EntryType; lines: CardLine[]; total: Paise;
@@ -41,6 +41,9 @@ export interface DialogueCtx {
   assistantName?: string;
   /** The customer whose page is open: "add 20 bags for this person" means them. */
   currentPartyId?: string;
+  /** the rickshaw drivers, and which form / section is on screen (see AssistCtx) */
+  drivers?: { id: string; name: string }[]; formHint?: import("./assistant").FormKind; screenHint?: import("./assistant").VoiceScreen;
+  /** read at every sentence: the form / section on screen changes while the conversation goes on */ hints?(): { formHint?: import("./assistant").FormKind; screenHint?: import("./assistant").VoiceScreen };
   /** Everyone's balances and today's totals, for "how much is outstanding in total?". */
   overview?(): Overview;
   understand?: (text: string, ctx: UnderstandContext) => ParsedUtterance;
@@ -99,7 +102,7 @@ export class Dialogue {
     // the language is the owner's choice in Settings: it never flips because a word or number was said in another language
     text = stripWakeWord(text, this.ctx.assistantName || "munim").rest || text;
     switch (this.phase) {
-      case "cmd_party": case "cmd_item": return this.onCmdAnswer(text);
+      case "cmd_party": case "cmd_item": case "cmd_trip": return this.onCmdAnswer(text);
       case "await_entries": case "await_more": return this.onEntries(text, parsed);
       case "asking": return this.onAnswer(text);
       case "readback": case "correcting": return this.onReadback(text);
@@ -137,7 +140,7 @@ export class Dialogue {
       if (isYes(text) && tokenize(text).length <= 2) { this.phase = "await_more"; return this.out([{ key: "v.goAhead" }], true); }
     }
     // a question or a command for Munim ("Santosh ka kitna baaki hai", "reports kholo") is not a ledger entry
-    const cmd = routeCommand(text, { parties: this.ctx.parties, materials: this.ctx.materials, currentPartyId: this.ctx.currentPartyId });
+    const cmd = routeCommand(text, { parties: this.ctx.parties, materials: this.ctx.materials, currentPartyId: this.ctx.currentPartyId, drivers: this.ctx.drivers, ...(this.ctx.hints ? this.ctx.hints() : { formHint: this.ctx.formHint, screenHint: this.ctx.screenHint }) });
     if (cmd) return this.runCommand(cmd);
     // any other question about the books goes to the AI reader (read-only tools on the owner's own data)
     const qNums = scanNumbers(tokenize(text)).length > 0;
@@ -377,6 +380,9 @@ export class Dialogue {
       case "needParty": this.pendingCmd = cmd; this.phase = "cmd_party"; return this.out([{ key: "q.partyAsk" }], true);
       case "needItem": this.pendingCmd = cmd; this.phase = "cmd_item"; return this.out([{ key: "a.askItem" }], true);
       case "goto": return act({ kind: "goto", screen: cmd.screen }, { key: "c.goto", vars: { screen: { say: { key: `n.${cmd.screen}` } } } });
+      case "needTripKind": this.pendingCmd = cmd; this.phase = "cmd_trip"; return this.out([{ key: "q.tripKind" }], true);
+      case "form": return act({ kind: "form", form: cmd.form, text: cmd.text }, { key: `c.form.${cmd.form}` });
+      case "statement": { const p = this.partyRef(cmd.partyId)!; return p.kind === "supplier" ? act({ kind: "open", partyId: p.id }, { key: "c.opening", vars: { name: sayName(p) } }) : act({ kind: "statement", partyId: p.id }, { key: "c.statement", vars: { name: sayName(p) } }); }
       case "open": { const p = this.partyRef(cmd.partyId)!; return act({ kind: "open", partyId: p.id }, { key: "c.opening", vars: { name: sayName(p) } }); }
       case "remind": { const p = this.partyRef(cmd.partyId)!; return act({ kind: "remind", partyId: p.id }, { key: "c.remind", vars: { party: sayName(p) } }); }
       case "newParty": return act({ kind: "newParty", name: cmd.name, phone: cmd.phone, party: cmd.party }, { key: "c.newParty" });
@@ -387,7 +393,10 @@ export class Dialogue {
     const c = this.pendingCmd;
     if (!c) return this.advance([]);
     const toks = tokenize(text);
-    if (c.kind === "needParty") {
+    if (c.kind === "needTripKind") {
+      const r = routeCommand(`${text} trip`, { parties: [], materials: [], formHint: undefined });
+      if (r?.kind === "form") return this.runCommand({ kind: "form", form: r.form, text: c.text });
+    } else if (c.kind === "needParty") {
       const p = partyIn(toks, this.ctx.parties);
       if (p) {
         if (c.then === "remind") return this.runCommand({ kind: "remind", partyId: p.id });
@@ -404,7 +413,7 @@ export class Dialogue {
     }
     this.misses++;
     if (this.misses >= 2) { this.misses = 0; this.pendingCmd = null; this.phase = "idle"; return this.out([{ key: "v.notUnderstood" }], false); }
-    return this.out([{ key: "v.repeat" }, { key: c.kind === "needItem" ? "a.askItem" : "q.partyAsk" }], true);
+    return this.out([{ key: "v.repeat" }, { key: c.kind === "needItem" ? "a.askItem" : c.kind === "needTripKind" ? "q.tripKind" : "q.partyAsk" }], true);
   }
 
   /** The answer to a question about the books, built from the ledger (never guessed). */

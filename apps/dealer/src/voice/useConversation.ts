@@ -3,7 +3,7 @@ import { localToday as today0 } from "../dates";
 import { understandRemote } from "../ai";
 import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Dialogue, renderSay, type AskData, type AssistantAction, type DialogueCtx, type EntryPayload, type Output, type PartyRef, type SpeakLang, type View } from "@munim/ledger-core";
+import { Dialogue, renderSay, type AskData, type AssistantAction, type FormKind, type VoiceScreen, type DialogueCtx, type EntryPayload, type Output, type PartyRef, type SpeakLang, type View } from "@munim/ledger-core";
 import { loadVoiceContext, type VoiceContext } from "../data";
 import { localToday } from "../dates";
 import { fe } from "../errors";
@@ -23,9 +23,11 @@ const tEn = (k: string, v?: Record<string, string | number>) => translate("en", 
  * Runs the conversation: Munim speaks (phone voice) → listens (phone speech recognition) → the Dialogue decides → repeat.
  * The owner's tap on Save is the only thing that saves; every entry goes through the offline-safe outbox.
  */
-export function useConversation(initialLang: SpeakLang, opts: { assistantName?: string; currentPartyId?: string; onAction?: (a: AssistantAction) => void } = {}) {
+export function useConversation(initialLang: SpeakLang, opts: { assistantName?: string; currentPartyId?: string; onAction?: (a: AssistantAction) => void; /** a trip / payment form on screen, and the section the owner is in */ formHint?: FormKind; screenHint?: VoiceScreen; /** the assistant stays beside the screen (desktop): after opening or preparing something it keeps listening */ keepListening?: boolean } = {}) {
   const onActionRef = useRef(opts.onAction);
   onActionRef.current = opts.onAction;
+  const hintsRef = useRef({ formHint: opts.formHint, screenHint: opts.screenHint });
+  hintsRef.current = { formHint: opts.formHint, screenHint: opts.screenHint }; // the screen changes while the conversation goes on
   const [st, setSt] = useState<TalkState>({ orb: "loading", caption: "", heard: "", view: EMPTY_VIEW, problem: null, error: "", saving: false, lang: initialLang });
   const d = useRef<Dialogue | null>(null);
   const ctx = useRef<VoiceContext | null>(null);
@@ -49,13 +51,18 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
     if (out.action?.kind === "ask") { // a free question: the AI reader picks read-only tools, they run on this phone's copy of the owner's data
       patch({ orb: "thinking" });
       const c = ctx.current!; const q = out.action.text;
-      const data: AskData = { today: today0(), parties: c.parties.map((p) => ({ id: p.id, name: p.name, nicknames: p.nicknames, sites: p.sites, kind: p.kind, opening: c.info[p.id]?.opening ?? 0, creditLimit: c.info[p.id]?.creditLimit ?? null })), entries: Object.values(c.entries).flat(), materials: c.materials };
+      const data: AskData = { today: today0(), parties: c.parties.map((p) => ({ id: p.id, name: p.name, nicknames: p.nicknames, sites: p.sites, kind: p.kind, opening: c.info[p.id]?.opening ?? 0, creditLimit: c.info[p.id]?.creditLimit ?? null })), entries: Object.values(c.entries).flat(), materials: c.materials, drivers: c.driverBooks.map((x) => ({ id: x.id, name: x.name, opening: x.opening, trips: x.trips, payments: x.payments })), truck: c.truck };
       const answer = await askRemote(q, data, { lang: langRef.current, name: opts.assistantName || "Munim" });
       if (tok !== token.current) return;
       await play(d.current!.answeredFree(answer), tok);
       return;
     }
-    if (out.action) { patch({ orb: "idle" }); onActionRef.current?.(out.action); return; } // open / prepare something: the owner takes it from there
+    if (out.action) { // open / prepare something: the owner takes it from there (on a desktop the assistant stays and keeps listening: "open suppliers" … "add a trip today")
+      const k = out.action.kind;
+      patch({ orb: "idle" }); onActionRef.current?.(out.action);
+      if (opts.keepListening && (k === "goto" || k === "open" || k === "statement" || k === "form")) { d.current?.resume(); await hear(tok); }
+      return;
+    }
     if (!out.listen) { patch({ orb: "idle" }); return; }
     await hear(tok);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,7 +100,7 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
       const c = await loadVoiceContext();
       ctx.current = c;
       const dctx: DialogueCtx = {
-        businessId: c.businessId, today: localToday(), parties: c.parties, materials: c.materials, currentPartyId: opts.currentPartyId, overview: () => c.overview, assistantName: opts.assistantName, canAsk: askEnabled(),
+        businessId: c.businessId, today: localToday(), parties: c.parties, materials: c.materials, currentPartyId: opts.currentPartyId, drivers: c.drivers, hints: () => hintsRef.current, overview: () => c.overview, assistantName: opts.assistantName, canAsk: askEnabled(),
         partyInfo: (id) => c.info[id] ?? { name: id, opening: 0, creditLimit: null }, partyEntries: (id) => c.entries[id] ?? [],
       };
       d.current = new Dialogue({ ...dctx, newId: () => Crypto.randomUUID() }, { lang: initialLang });

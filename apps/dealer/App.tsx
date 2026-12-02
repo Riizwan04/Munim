@@ -40,7 +40,7 @@ import { FONT, HEAD, ThemeProvider, useThemeMode } from "./src/theme";
 import { BottomNav } from "./src/BottomNav";
 import { Logo } from "./src/Logo";
 import { useFonts, Inter_700Bold } from "@expo-google-fonts/inter";
-import type { AssistantAction, PartyKind, ResolvedEntry } from "@munim/ledger-core";
+import type { AssistantAction, FormKind, PartyKind, ResolvedEntry, VoiceScreen } from "@munim/ledger-core";
 import { PartyList } from "./src/PartyList";
 import { loadParties, type Overview, type PartyRow } from "./src/data";
 import { configProblems, supabase } from "./src/supabase";
@@ -86,6 +86,8 @@ function AppInner() {
   const [talk, setTalk] = useState<{ initial?: string } | null>(null);   // Munim open on top of whatever screen is showing
   const [handsFree, setHandsFree] = useState(false);                     // "Munim, …" listening while the app is open (opt-in)
   const [wakeNote, setWakeNote] = useState("");
+  const [voiceForm, setVoiceForm] = useState<{ id: number; form: FormKind; text: string } | null>(null); // a trip / payment form Jarvis was asked to open and fill
+  const [formHint, setFormHint] = useState<FormKind | undefined>(undefined);                          // a trip / payment form is open on screen
   useEffect(() => { AsyncStorage.getItem("munim.handsFree").then((v) => setHandsFree(v === "1")).catch(() => {}); }, []);
   const changeHandsFree = useCallback((on: boolean) => { setHandsFree(on); setWakeNote(""); AsyncStorage.setItem("munim.handsFree", on ? "1" : "0").catch(() => {}); }, []);
 
@@ -137,8 +139,8 @@ function AppInner() {
   else if (screen.name === "sync" && data) body = <SyncIssues parties={data.parties} onBack={() => setScreen({ name: "parties" })} />;
   else if (screen.name === "import" && data) body = <Import onDailyBook={() => setScreen({ name: "dailyBook" })} businessId={data.businessId} parties={data.parties} initialParty={screen.party ? fresh(screen.party) : undefined} onClose={() => setScreen(screen.party ? { name: "ledger", party: screen.party } : { name: "reports" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
   else if (screen.name === "dailyBook" && data) body = <DailyBook businessId={data.businessId} parties={data.parties} onClose={() => setScreen({ name: "parties" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
-  else if (screen.name === "rickshaws" && data) body = <Rickshaws businessId={data.businessId} parties={data.parties} onClose={() => setScreen({ name: "parties" })} />;
-  else if (screen.name === "truck" && data) body = <TruckLog businessId={data.businessId} business={data.business} parties={data.parties} onClose={() => setScreen({ name: "parties" })} />;
+  else if (screen.name === "rickshaws" && data) body = <Rickshaws businessId={data.businessId} parties={data.parties} voice={voiceForm} onFormOpen={setFormHint} onClose={() => setScreen({ name: "parties" })} />;
+  else if (screen.name === "truck" && data) body = <TruckLog businessId={data.businessId} business={data.business} parties={data.parties} voice={voiceForm} onFormOpen={setFormHint} onClose={() => setScreen({ name: "parties" })} />;
   else if (screen.name === "reports") body = <Reports key={rev} onImport={() => setScreen({ name: "import" })} onGo={(k) => setScreen(k === "book" ? { name: "dailyBook" } : k === "truck" ? { name: "truck" } : { name: "rickshaws" })} />;
   else if (screen.name === "settings") body = <Settings onBack={() => setScreen({ name: "parties" })} businessId={data?.businessId ?? ""} tagline={data?.tagline ?? ""} business={data?.business ?? ""} assistantName={data?.assistantName ?? ""} onSaved={refresh} handsFree={handsFree} onHandsFree={changeHandsFree} />;
   else if (screen.name === "statement")
@@ -179,12 +181,19 @@ function AppInner() {
     onStop: (why) => { setHandsFree(false); AsyncStorage.setItem("munim.handsFree", "0").catch(() => {}); setWakeNote(why === "idle" ? "idle" : why); },
   });
   const act = useCallback(async (a: AssistantAction) => {
-    setTalk(null);
-    if (a.kind === "goto") { setScreen(a.screen === "reports" ? { name: "reports" } : a.screen === "items" ? { name: "items" } : a.screen === "reminders" ? { name: "reminders" } : a.screen === "settings" ? { name: "settings" } : { name: "parties" }); return; }
+    // on a desktop the assistant stays beside the screen (the owner keeps talking); on a phone it closes and the mic is one tap away
+    if (!(desktop && (a.kind === "goto" || a.kind === "open" || a.kind === "statement" || a.kind === "form"))) setTalk(null);
+    if (a.kind === "goto") {
+      const s: VoiceScreen = a.screen;
+      if (s === "customers" || s === "suppliers") { setHomeKind(s === "suppliers" ? "supplier" : "customer"); setScreen({ name: "parties" }); }
+      else setScreen(s === "reports" ? { name: "reports" } : s === "items" ? { name: "items" } : s === "reminders" ? { name: "reminders" } : s === "settings" ? { name: "settings" } : s === "book" ? { name: "dailyBook" } : s === "rickshaws" ? { name: "rickshaws" } : s === "truck" ? { name: "truck" } : { name: "parties" });
+      return;
+    }
+    if (a.kind === "form") { setVoiceForm({ id: Date.now(), form: a.form, text: a.text }); setScreen(a.form === "truckTrip" ? { name: "truck" } : { name: "rickshaws" }); return; }
     const p = data?.parties.find((x) => x.id === (a as { partyId?: string }).partyId);
     if (!p) return;
-    setScreen(a.kind === "remind" ? { name: "reminders", only: p } : { name: "ledger", party: p });
-  }, [data]);
+    setScreen(a.kind === "remind" ? { name: "reminders", only: p } : a.kind === "statement" ? { name: "statement", party: p } : { name: "ledger", party: p });
+  }, [data, desktop]);
   const showNav = !!(session && data?.businessId && (screen.name === "parties" || screen.name === "items" || screen.name === "reports" || (screen.name === "reminders" && !screen.only)));
 
   const inPane = ["parties", "ledger", "statement", "partyEdit", "add", "detail", "addParty", "bulkParties"].includes(screen.name);
@@ -212,7 +221,7 @@ function AppInner() {
     </View>
   );
   const assistant = talk && ready && data ? (
-    <Talk key="assistant" businessId={data.businessId} assistantName={data.assistantName} initial={talk.initial} currentPartyId={currentPartyId}
+    <Talk key="assistant" businessId={data.businessId} assistantName={data.assistantName} initial={talk.initial} currentPartyId={currentPartyId} formHint={formHint} screenHint={screen.name === "rickshaws" ? "rickshaws" : screen.name === "truck" ? "truck" : undefined} keepListening={shellOn}
       onClose={async () => { setTalk(null); await refresh(); setRev((n) => n + 1); }}
       onType={() => { setTalk(null); setScreen({ name: "voice" }); }}
       onAction={act}

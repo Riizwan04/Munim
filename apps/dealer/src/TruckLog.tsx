@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
-import { foldDevanagari, monthStart, rupeesToPaise, tripCost, truckSummary, weekStart, type TruckTrip } from "@munim/ledger-core";
+import { foldDevanagari, monthStart, type FormKind, type TruckDraft, rupeesToPaise, tripCost, truckSummary, weekStart, type TruckTrip } from "@munim/ledger-core";
 import { cancelTruckTrip, loadTruckTrips, saveTruckTrips, updateTruckTrip, type PartyRow, type TruckInput } from "./data";
 import { localToday } from "./dates";
 import { useI18n, type Key } from "./i18n";
 import { rupee } from "./money";
 import { fe } from "./errors";
+import { extractForm } from "./voice/forms";
 import { FONT, HEAD, useTheme } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
 
@@ -20,7 +21,7 @@ const toInput = (f: F): TruckInput => ({ date: f.date, plant: f.plant, cementTyp
 const fromTrip = (t: TruckTrip): F => ({ date: t.date, plant: t.plant ?? "", cement: t.cementType ?? "", qty: trim(t.quantity), unit: t.unit, point: t.dropPoint ?? "", to: t.dropTo ?? "", q: "", diesel: t.diesel ? String(t.diesel / 100) : "", driver: t.driver ? String(t.driver / 100) : "", toll: t.toll ? String(t.toll / 100) : "", other: t.other ? String(t.other / 100) : "", costs: tripCost(t) > 0 });
 
 /** The shop's own truck (one): date, plant, cement, quantity, drop point, customer or shop, optional costs. A log only; every save is a manual tap. */
-export function TruckLog({ businessId, business, parties, onClose }: { businessId: string; business: string; parties: PartyRow[]; onClose: () => void }) {
+export function TruckLog({ businessId, business, parties, onClose, voice, onFormOpen }: { businessId: string; business: string; parties: PartyRow[]; onClose: () => void; /** what Jarvis heard for a trip form: open it and fill it in (never saves) */ voice?: { id: number; form: FormKind; text: string } | null; onFormOpen?: (f: FormKind | undefined) => void }) {
   const t = useTheme();
   const { tr, trn } = useI18n();
   const [view, setView] = useState<{ v: "log" } | { v: "add" } | { v: "edit"; trip: TruckTrip }>({ v: "log" });
@@ -29,6 +30,15 @@ export function TruckLog({ businessId, business, parties, onClose }: { businessI
   const [period, setPeriod] = useState<Period>("month");
   const reload = useCallback(async () => { try { setTrips(await loadTruckTrips()); setErr(""); } catch (e: any) { setErr(fe(e)); } }, []);
   useEffect(() => { void reload(); }, [reload]);
+  const [prefill, setPrefill] = useState<{ id: number; draft: TruckDraft } | null>(null);
+  const lastVoice = useRef(0);
+  useEffect(() => {
+    if (!voice || voice.form !== "truckTrip" || voice.id === lastVoice.current) return;
+    lastVoice.current = voice.id;
+    void extractForm("truckTrip", voice.text, { today: localToday(), shopName: business, drivers: [], parties: parties.filter((p) => p.kind === "customer").map((p) => ({ id: p.id, name: p.name, nicknames: p.nicknames, sites: [], kind: p.kind })) })
+      .then((d) => { setPrefill({ id: voice.id, draft: d.form === "truckTrip" ? d.draft : {} }); setView((v) => (v.v === "add" ? v : { v: "add" })); });
+  }, [voice]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onFormOpen?.(view.v === "add" ? "truckTrip" : undefined); return () => onFormOpen?.(undefined); }, [view.v]); // eslint-disable-line react-hooks/exhaustive-deps
   const today = localToday();
   const range = period === "week" ? { from: weekStart(today), to: today } : period === "month" ? { from: monthStart(today), to: today } : { to: today };
   const sum = useMemo(() => truckSummary(trips ?? [], range), [trips, period]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -41,7 +51,7 @@ export function TruckLog({ businessId, business, parties, onClose }: { businessI
   );
   const body = { padding: 16, gap: 16, paddingBottom: 96 } as const;
 
-  if (view.v === "add") return <TripForm key="add" head={head(() => setView({ v: "log" }))} body={body} business={business} parties={parties} initial={null}
+  if (view.v === "add") return <TripForm key="add" prefill={prefill} head={head(() => setView({ v: "log" }))} body={body} business={business} parties={parties} initial={null}
     onSave={async (rows) => { await saveTruckTrips(businessId, rows); await reload(); setView({ v: "log" }); }} />;
   if (view.v === "edit") return <TripForm key={view.trip.id} head={head(() => setView({ v: "log" }))} body={body} business={business} parties={parties} initial={view.trip}
     onSave={async (rows) => { await updateTruckTrip(view.trip.id, rows[0]!); await reload(); setView({ v: "log" }); }}
@@ -82,12 +92,22 @@ export function TruckLog({ businessId, business, parties, onClose }: { businessI
   );
 }
 
-function TripForm({ head, body, business, parties, initial, onSave, onCancelTrip }: { head: ReactElement; body: object; business: string; parties: PartyRow[]; initial: TruckTrip | null; onSave: (rows: TruckInput[]) => Promise<void>; onCancelTrip?: () => Promise<void> }) {
+function TripForm({ head, body, business, parties, initial, onSave, onCancelTrip, prefill }: { prefill?: { id: number; draft: TruckDraft } | null; head: ReactElement; body: object; business: string; parties: PartyRow[]; initial: TruckTrip | null; onSave: (rows: TruckInput[]) => Promise<void>; onCancelTrip?: () => Promise<void> }) {
   const t = useTheme();
   const { tr } = useI18n();
   const [rows, setRows] = useState<F[]>([initial ? fromTrip(initial) : blankF()]);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const upd = (i: number, patch: Partial<F>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  // what Jarvis heard fills the first row that is still empty (or adds a row); anything not said stays blank
+  const applied = useRef(0);
+  useEffect(() => {
+    if (!prefill || prefill.id === applied.current) return;
+    applied.current = prefill.id; const d = prefill.draft;
+    const f: Partial<F> = { ...(d.date ? { date: d.date } : {}), ...(d.plant ? { plant: d.plant } : {}), ...(d.cementType ? { cement: d.cementType } : {}), ...(d.quantity !== undefined ? { qty: String(d.quantity) } : {}), ...(d.unit ? { unit: d.unit } : {}), ...(d.dropPoint ? { point: d.dropPoint } : {}), ...(d.dropTo ? { to: d.dropTo } : {}),
+      ...(d.diesel !== undefined ? { diesel: String(d.diesel) } : {}), ...(d.driverPay !== undefined ? { driver: String(d.driverPay) } : {}), ...(d.toll !== undefined ? { toll: String(d.toll) } : {}), ...(d.other !== undefined ? { other: String(d.other) } : {}) };
+    if (d.diesel !== undefined || d.driverPay !== undefined || d.toll !== undefined || d.other !== undefined) f.costs = true;
+    setRows((rs) => { const i = rs.findIndex((r) => !r.qty); return i >= 0 ? rs.map((r, j) => (j === i ? { ...r, ...f } : r)) : [...rs, { ...blankF(rs[rs.length - 1]), ...f }]; });
+  }, [prefill]);
   const written = rows.filter((r) => num(r.qty) > 0);
   const ok = written.length > 0 && written.every((r) => isDate(r.date));
   async function run(fn: () => Promise<void>) { setBusy(true); setErr(""); try { await fn(); } catch (e: any) { setErr(fe(e)); setBusy(false); } }

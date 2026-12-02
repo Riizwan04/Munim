@@ -32,7 +32,7 @@ describe("ask tools: read-only, computed by code, on the owner's data only", () 
   it("bad input is an error the model can read, never a crash; every tool is read-only", () => {
     expect(runAskTool("party_overview", { party_id: "zzz" }, data)).toEqual({ error: "unknown party_id" });
     expect(runAskTool("delete_everything", {}, data)).toMatchObject({ error: expect.any(String) });
-    expect(ASK_TOOLS.map((t) => t.name).every((n) => /^(find|party|list|totals|rank|item|rate)/.test(n))).toBe(true);
+    expect(ASK_TOOLS.map((t) => t.name).every((n) => /^(find|party|list|totals|rank|item|rate|rickshaw|truck)/.test(n))).toBe(true);
   });
   it("only the data handed to it is visible: another business's parties cannot be found", () => {
     expect((runAskTool("find_party", { query: "Rahul" }, data) as any).matches).toEqual([]);
@@ -70,4 +70,16 @@ describe("each business names its own assistant", () => {
     expect(stripWakeWord("Munshi ji reports kholo", "Munshi")).toEqual({ heard: true, rest: "reports kholo" });
     expect(stripWakeWord("Santosh ne paise diye", "Jarvis").heard).toBe(false);
   });
+});
+
+describe("rickshaw and truck questions", () => {
+  const dd = { today: "2026-12-01", parties: [], entries: [], materials: [],
+    drivers: [{ id: "d1", name: "Ganesh", opening: 10000, trips: [{ id: "t", date: "2026-11-30", customer: "Sunil", trips: 2, fare: 30000, status: "active" as const }], payments: [{ id: "p", date: "2026-11-30", amount: 5000, mode: "cash", status: "active" as const }] }],
+    truck: [{ id: "x", date: "2026-11-29", quantity: 200, unit: "bag", cementType: "Waddi", diesel: 300000, driver: 0, toll: 0, other: 0, status: "active" as const }] };
+  it("how much do we owe Ganesh rickshaw", () => {
+    const r: any = runAskTool("rickshaw_summary", { driver: "Ganesh" }, dd);
+    expect(r.drivers[0]).toMatchObject({ name: "Ganesh", we_owe_now_rupees: 350, trips: 2, fare_rupees: 300, paid_rupees: 50 });
+  });
+  it("unknown driver lists the known ones", () => { expect((runAskTool("rickshaw_summary", { driver: "Zed" }, dd) as any).drivers).toEqual(["Ganesh"]); });
+  it("truck this month", () => { expect(runAskTool("truck_summary", { from: "2026-11-01" }, dd)).toMatchObject({ trips: 1, quantity: [{ unit: "bag", quantity: 200 }], diesel_rupees: 3000, total_cost_rupees: 3000 }); });
 });

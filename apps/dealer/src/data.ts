@@ -307,20 +307,20 @@ export { isPublicError };
 
 // ───────── the talking assistant ─────────
 export interface VoiceContext {
-  businessId: string; parties: PartyRef[]; materials: MaterialRef[];
+  businessId: string; parties: PartyRef[]; materials: MaterialRef[]; /** rickshaw drivers (a payment "to Ganesh" may be to a driver) */ drivers: { id: string; name: string }[]; /** drivers with their trips and payments, and the own truck's trips: for questions about them */ driverBooks: DriverRow[]; truck: TruckTrip[];
   info: Record<string, { name: string; opening: number; creditLimit: number | null }>; entries: Record<string, Entry[]>;
   /** everyone's balances and today's totals, for questions like "how much is outstanding in total?" */
   overview: { parties: { id: string; name: string; balance: number; kind: PartyKind }[]; todaySales: number; todayCollections: number };
 }
 /** Everything the conversation needs, from the phone's copy if there is no internet. Entries still waiting to upload count. */
 export async function loadVoiceContext(): Promise<VoiceContext> {
-  const [u, raw, ov] = await Promise.all([loadUnderstandContext(), overviewRaw(), loadParties()]);
+  const [u, raw, ov, drivers, truck] = await Promise.all([loadUnderstandContext(), overviewRaw(), loadParties(), loadDrivers().catch(() => [] as DriverRow[]), loadTruckTrips().catch(() => [] as TruckTrip[])]);
   const entries: Record<string, Entry[]> = {};
   for (const r of raw.e) (entries[r.party_id] ??= []).push(toEntry(r));
   for (const en of pendingAsEntries(getItems())) (entries[en.partyId] ??= []).push(en);
   const info: VoiceContext["info"] = {};
   for (const x of raw.p) info[x.id] = { name: x.name, opening: Number(x.opening_balance), creditLimit: x.credit_limit === null ? null : Number(x.credit_limit) };
-  return { businessId: raw.b?.id ?? "", parties: u.parties, materials: u.materials, info, entries, overview: { parties: ov.parties.map((p) => ({ id: p.id, name: p.name, balance: p.balance, kind: p.kind })), todaySales: ov.todaySales, todayCollections: ov.todayCollections } };
+  return { businessId: raw.b?.id ?? "", parties: u.parties, materials: u.materials, drivers: drivers.map((d) => ({ id: d.id, name: d.name })), driverBooks: drivers, truck, info, entries, overview: { parties: ov.parties.map((p) => ({ id: p.id, name: p.name, balance: p.balance, kind: p.kind })), todaySales: ov.todaySales, todayCollections: ov.todayCollections } };
 }
 
 /** The owner edits the line shown under the business name (RLS lets only the owner update the business). */

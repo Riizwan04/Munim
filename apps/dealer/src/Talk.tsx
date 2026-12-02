@@ -14,12 +14,12 @@ const VOICE_LANGS = LANGS.filter((l) => l.k !== "mr"); // Marathi speech comes l
 const toSpeak = (l: string): SpeakLang => (l === "en" ? "en" : "hi");
 
 /** Jarvis-style: Munim greets, listens, shows each entry and reads it back. Only the owner's tap on Save saves. */
-export function Talk({ businessId, onClose, onType, onManual, onAction, currentPartyId, initial, onPartyCreated, assistantName }: { assistantName?: string; businessId: string; onClose: () => void; onType: () => void; onManual: (draft: ResolvedEntry) => void; onAction: (a: AssistantAction) => void; currentPartyId?: string; initial?: string; onPartyCreated: (partyId: string) => void }) {
+export function Talk({ businessId, onClose, onType, onManual, onAction, currentPartyId, initial, onPartyCreated, assistantName, formHint, screenHint, keepListening }: { formHint?: import("@munim/ledger-core").FormKind; screenHint?: import("@munim/ledger-core").VoiceScreen; keepListening?: boolean; assistantName?: string; businessId: string; onClose: () => void; onType: () => void; onManual: (draft: ResolvedEntry) => void; onAction: (a: AssistantAction) => void; currentPartyId?: string; initial?: string; onPartyCreated: (partyId: string) => void }) {
   const t = useTheme();
   const { tr, ta, asst, setAsst } = useI18n();
   const [npKind, setNpKind] = useState<PartyKind>("customer");
   const [newParty, setNewParty] = useState(false); // "new customer" asked for by voice: the form is shown, the owner taps Create
-  const c = useConversation(toSpeak(asst), { assistantName, currentPartyId, onAction: (a) => { if (a.kind === "newParty") { setNp({ name: a.name ?? "", phone: a.phone ?? "" }); setNpKind(a.party ?? "customer"); setNewParty(true); } else onAction(a); } });
+  const c = useConversation(toSpeak(asst), { assistantName, currentPartyId, formHint, screenHint, keepListening, onAction: (a) => { if (a.kind === "newParty") { setNp({ name: a.name ?? "", phone: a.phone ?? "" }); setNpKind(a.party ?? "customer"); setNewParty(true); } else onAction(a); } });
   const { st } = c;
   const [showHeard, setShowHeard] = useState(false);
   const [np, setNp] = useState({ name: "", phone: "" });

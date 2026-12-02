@@ -12,7 +12,16 @@ import type { PartyRef } from "./understand";
  * questions are answered from the ledger (no guessing), commands only OPEN or PREPARE something. Saving, sending and cancelling
  * are always the owner's tap. A language model can later replace the reading of the sentence without changing any of this.
  */
-export interface AssistCtx { parties: PartyRef[]; materials: MaterialRef[]; currentPartyId?: string }
+/** Every screen the voice can open. */
+export type VoiceScreen = "reports" | "items" | "reminders" | "settings" | "parties" | "customers" | "suppliers" | "book" | "rickshaws" | "truck";
+/** Forms the voice can prepare (open and fill in; the owner reads and taps Save). */
+export type FormKind = "truckTrip" | "rickshawTrip" | "rickshawPay";
+export interface AssistCtx {
+  parties: PartyRef[]; materials: MaterialRef[]; currentPartyId?: string;
+  /** the rickshaw drivers (a payment "to Ganesh" may mean a driver, not a customer) */ drivers?: { id: string; name: string }[];
+  /** a trip / payment form is open on screen: a sentence that is no other command fills it in */ formHint?: FormKind;
+  /** which section the owner is in ("rickshaws" / "truck"): decides what a bare "add a trip" means */ screenHint?: VoiceScreen;
+}
 
 export type QueryKind = "balance" | "lastPayment" | "lastPurchase" | "lastRate";
 export type Command =
@@ -21,14 +30,20 @@ export type Command =
   | { kind: "query"; q: "totalDue" | "topDue" | "today" | "totalOwe" | "topOwe" }
   | { kind: "needParty"; then: QueryKind | "remind" | "open"; materialText?: string }
   | { kind: "needItem"; partyId: string }
-  | { kind: "goto"; screen: "reports" | "items" | "reminders" | "settings" | "parties" }
+  | { kind: "goto"; screen: VoiceScreen }
   | { kind: "open"; partyId: string }
+  | { kind: "statement"; partyId: string }
+  | { kind: "form"; form: FormKind; text: string }
+  | { kind: "needTripKind"; text: string }
   | { kind: "remind"; partyId: string }
   | { kind: "newParty"; name?: string; phone?: string; party?: "customer" | "supplier" };
 
 export type AssistantAction =
-  | { kind: "goto"; screen: "reports" | "items" | "reminders" | "settings" | "parties" }
+  | { kind: "goto"; screen: VoiceScreen }
   | { kind: "open"; partyId: string }
+  | { kind: "statement"; partyId: string }
+  /** open a form and fill what was said (the owner checks it and taps Save) */
+  | { kind: "form"; form: FormKind; text: string }
   | { kind: "remind"; partyId: string }
   | { kind: "newParty"; name?: string; phone?: string; party?: "customer" | "supplier" }
   /** a question the built-in rules cannot answer: the app asks the AI reader (read-only tools on the owner's own data) and answers */
@@ -115,10 +130,20 @@ const CUSTW = S(["customer", "party", "grahak", "dukandar", "client", "ग्र
 const RANGEW = S(["month", "months", "monthly", "week", "weeks", "weekly", "year", "years", "yearly", "quarter", "mahina", "mahine", "mahinay", "hafta", "hafte", "saal", "varsh", "महीना", "महीने", "महिना", "हफ्ता", "हफ्ते", "आठवडा", "साल", "वर्ष", "yesterday", "kal"]);
 const AGGW = S(["most", "least", "highest", "lowest", "average", "compare", "comparison", "best", "worst", "top", "ranking", "rank", "list", "all", "बनाम", "औसत", "सबसे", "ज़्यादा", "ज्यादा", "कम"]);
 export const THIS = S(["this", "him", "his", "her", "is", "isko", "iska", "iski", "isne", "isse", "yeh", "ye", "इस", "इसको", "इसका", "इसकी", "इसने", "इससे", "यह", "ये", "हा", "ही", "याचा", "याची"]);
-const SCREENS: [Set<string>, "reports" | "items" | "reminders" | "settings" | "parties"][] = [
+const LISTW = S(["list", "lists", "page", "screen", "section", "लिस्ट", "सूची", "यादी", "पेज", "स्क्रीन"]);
+const STMTW = S(["statement", "statements", "stmt", "hisab", "hisaab", "hisabkitab", "हिसाब", "हिसाबकिताब", "हिशोब", "हिशेब", "स्टेटमेंट"]);
+const TRIPW = S(["trip", "trips", "fera", "phera", "feras", "pheras", "chakkar", "ट्रिप", "फेरा", "फेरे", "फेरी", "फेऱ्या", "चक्कर", "ट्रिपा"]);
+const RICKW = S(["rickshaw", "rickshaws", "rikshaw", "rikshaws", "riksha", "rickshawwala", "rickshawwale", "auto", "रिक्शा", "रिक्शे", "रिक्शावाला", "रिक्षा", "रिक्षावाला", "ऑटो", "रिक्षे", "रिक्षाची", "रिक्षाचा", "रिक्षाचे", "रिक्षांची", "रिक्शों"]);
+const TRUCKW = S(["truck", "trucks", "ट्रक", "ट्रॅक", "ट्रकचा", "ट्रकची", "ट्रकचे", "ट्रकका"]);
+const BOOKW = S(["book", "daybook", "dailybook", "diary", "बुक", "डेलीबुक", "डायरी", "रोजनिशी"]);
+const DAILYW = S(["daily", "day", "roz", "rojana", "डेली", "रोज", "रोजचा", "दैनिक"]);
+const PAYV = S(["paid", "pay", "payment", "diya", "diye", "de", "dena", "bhugtan", "दिया", "दिए", "दिये", "भुगतान", "पेमेंट", "दिले", "दिली"]);
+const SCREENS: [Set<string>, VoiceScreen][] = [
   [S(["report", "reports", "रिपोर्ट", "रिपोर्ट्स", "अहवाल"]), "reports"], [S(["items", "item", "materials", "stock", "आइटम", "आयटम", "माल", "सामान"]), "items"],
   [S(["reminders", "reminder", "रिमाइंडर", "आठवण"]), "reminders"], [S(["settings", "setting", "सेटिंग", "सेटिंग्स", "सेटिंग्ज"]), "settings"],
-  [S(["home", "parties", "customers", "होम", "पार्टियां", "ग्राहक"]), "parties"],
+  [SUPPW, "suppliers"], [RICKW, "rickshaws"], [TRUCKW, "truck"],
+  [S(["customers", "customer", "grahak", "ग्राहक", "ग्राहकों", "कस्टमर", "कस्टमर्स", "पार्टी", "पार्टियां"]), "customers"],
+  [S(["home", "parties", "होम", "मुख्य"]), "parties"],
 ];
 
 /** Finds a saved party named in the sentence (longest name wins). */
@@ -153,9 +178,24 @@ export function routeCommand(text: string, ctx: AssistCtx): Command | null {
     return { kind: "newParty", name, phone, party: anyOf(toks, SUPPW) ? "supplier" : "customer" };
   }
   // reminder: "Santosh ko reminder bhejo"
-  if (anyOf(toks, REMIND)) return party ? { kind: "remind", partyId: party.id } : { kind: "needParty", then: "remind" };
-  // screens: "reports kholo", "items dikhao"
-  if (anyOf(toks, OPENV) && !named) for (const [set, screen] of SCREENS) if (anyOf(toks, set)) return { kind: "goto", screen };
+  if (anyOf(toks, REMIND) && !(!named && (anyOf(toks, OPENV) || anyOf(toks, LISTW)))) return party ? { kind: "remind", partyId: party.id } : { kind: "needParty", then: "remind" };
+  // rickshaw / truck trips and a rickshaw payment: open the form and fill what was said ("add a trip today", "Ganesh rickshaw 2 trips Sunil 300")
+  const digitsIn = /\d/.test(text) || scanNumbers(toks).length > 0;
+  const driver = ctx.drivers?.find((d) => { const vt = tokenize(d.name); return vt.length && vt.every((w) => hasToken(toks, w)); }) ?? null;
+  const rick = anyOf(toks, RICKW), truck = anyOf(toks, TRUCKW), trip = anyOf(toks, TRIPW);
+  if (!hasQ && (rick || driver) && anyOf(toks, PAYV) && digitsIn && !anyOf(toks, TRIPW)) return { kind: "form", form: "rickshawPay", text };
+  if (!hasQ && trip && !anyOf(toks, OWE)) {
+    const form: FormKind | null = rick || driver || ctx.screenHint === "rickshaws" ? "rickshawTrip" : truck || ctx.screenHint === "truck" ? "truckTrip" : null;
+    return form ? { kind: "form", form, text } : { kind: "needTripKind", text };
+  }
+  if (!hasQ && (rick || driver) && digitsIn && !named) return { kind: "form", form: "rickshawTrip", text };
+  // a statement: "open Sunil's statement" (suppliers have none: their page opens)
+  if (named && anyOf(toks, STMTW) && !digitsIn && (anyOf(toks, OPENV) || (!hasQ && toks.length <= 4))) return { kind: "statement", partyId: named.id };
+  // screens: "reports kholo", "suppliers list", "daily book", "open rickshaws"
+  if (!named && !anyOf(toks, OWE) && !anyOf(toks, MOST) && !anyOf(toks, TOTALW) && (anyOf(toks, OPENV) || anyOf(toks, LISTW) || toks.length <= 3)) {
+    if (anyOf(toks, BOOKW) && (anyOf(toks, DAILYW) || toks.length <= 2)) return { kind: "goto", screen: "book" };
+    for (const [set, screen] of SCREENS) if (anyOf(toks, set)) return { kind: "goto", screen };
+  }
   // suppliers: "how much do we owe suppliers", "which supplier do we owe the most"
   if (!named && anyOf(toks, SUPPW) && (anyOf(toks, OWE) || anyOf(toks, TOTALW) || anyOf(toks, MOST))) return { kind: "query", q: anyOf(toks, MOST) ? "topOwe" : "totalOwe" };
   // everyone: totals, who owes most, today
@@ -176,6 +216,8 @@ export function routeCommand(text: string, ctx: AssistCtx): Command | null {
   if (hasQ && anyOf(toks, S(["kitna", "much", "कितना", "किती"])) && (anyOf(toks, S(["dena", "देना", "देणे", "owe", "owes", "pay"])) || party)) return needs("balance");
   // "open Santosh" / "Santosh kholo"
   if (anyOf(toks, OPENV) && named) return { kind: "open", partyId: named.id };
+  // a trip / payment form is open on screen: whatever else was said goes into it
+  if (ctx.formHint && digitsIn) return { kind: "form", form: ctx.formHint, text };
   return null;
 }
 

@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
-import { buildDraft, driverSummary, foldDevanagari, monthStart, rupeesToPaise, weekStart, type PaymentMode } from "@munim/ledger-core";
+import { buildDraft, driverSummary, type FormKind, type RickshawPayDraft, type RickshawTripRow, foldDevanagari, monthStart, rupeesToPaise, weekStart, type PaymentMode } from "@munim/ledger-core";
 import { cancelDriverPayment, cancelDriverTrip, createDriver, loadDrivers, saveDriverPayment, saveDriverTrips, updateDriverTrip, type DriverRow, type DriverTrip, type PartyRow } from "./data";
 import { discardItem, enqueueEntry, getItems, syncNow } from "./offline/outbox";
 import { localToday } from "./dates";
 import { useI18n, type Key } from "./i18n";
 import { rupee } from "./money";
 import { fe } from "./errors";
+import { extractForm } from "./voice/forms";
 import { Avatar } from "./Logo";
 import { FONT, HEAD, useTheme } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
@@ -18,7 +19,7 @@ const num = (s: string) => Number(s.replace(/,/g, "")) || 0;
 const dm = (d: string) => d.slice(8, 10) + "-" + d.slice(5, 7);
 
 /** Rickshaw drivers: one account each (trips add to what you owe, payments reduce it), paid weekly or monthly. Every save is a manual tap. */
-export function Rickshaws({ businessId, parties, onClose }: { businessId: string; parties: PartyRow[]; onClose: () => void }) {
+export function Rickshaws({ businessId, parties, onClose, voice, onFormOpen }: { businessId: string; parties: PartyRow[]; onClose: () => void; /** what Jarvis heard for a rickshaw trip / payment: open the form and fill it in (never saves) */ voice?: { id: number; form: FormKind; text: string } | null; onFormOpen?: (f: FormKind | undefined) => void }) {
   const t = useTheme();
   const { tr } = useI18n();
   const [view, setView] = useState<View_>({ v: "list" });
@@ -29,6 +30,20 @@ export function Rickshaws({ businessId, parties, onClose }: { businessId: string
   useEffect(() => { void reload(); }, [reload]);
   const driver = view.v !== "list" && view.v !== "addDriver" ? drivers?.find((d) => d.id === view.id) : undefined;
   const customers = parties.filter((p) => p.kind === "customer");
+  type Voiced = { id: number; form: "rickshawTrip" | "rickshawPay"; rows?: RickshawTripRow[]; pay?: RickshawPayDraft };
+  const [voiced, setVoiced] = useState<Voiced | null>(null);       // what was heard, waiting for a rickshaw to be chosen when the name was not clear
+  const [prefill, setPrefill] = useState<Voiced | null>(null);     // handed to the open form
+  const lastVoice = useRef(0);
+  useEffect(() => {
+    if (!voice || voice.form === "truckTrip" || voice.id === lastVoice.current || !drivers) return;
+    lastVoice.current = voice.id;
+    void extractForm(voice.form, voice.text, { today: localToday(), shopName: "", drivers: drivers.map((d) => ({ id: d.id, name: d.name })), parties: customers.map((p) => ({ id: p.id, name: p.name, nicknames: p.nicknames, sites: [], kind: p.kind })) }).then((r) => {
+      const v: Voiced = r.form === "rickshawTrip" ? { id: voice.id, form: "rickshawTrip", rows: r.draft.rows } : { id: voice.id, form: "rickshawPay", pay: r.form === "rickshawPay" ? r.draft : {} };
+      const did = (r.form === "rickshawTrip" ? r.draft.driverId : r.form === "rickshawPay" ? r.draft.driverId : undefined) ?? (view.v === "driver" || view.v === "trips" || view.v === "pay" ? view.id : undefined) ?? (drivers.length === 1 ? drivers[0]!.id : undefined);
+      if (did) { setPrefill(v); setVoiced(null); setView({ v: v.form === "rickshawTrip" ? "trips" : "pay", id: did }); } else { setVoiced(v); setView({ v: "list" }); }
+    });
+  }, [voice, drivers]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onFormOpen?.(view.v === "trips" ? "rickshawTrip" : view.v === "pay" ? "rickshawPay" : undefined); return () => onFormOpen?.(undefined); }, [view.v]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const head = (title: string, back: () => void, backLabel = tr("im.back")) => (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14, borderBottomWidth: 2, borderColor: t.ink }}>
@@ -55,7 +70,7 @@ export function Rickshaws({ businessId, parties, onClose }: { businessId: string
               </View>
               {drivers.length === 0 ? <Text style={{ fontSize: FONT.body, color: t.muted, textAlign: "center", paddingVertical: 24 }}>{tr("rk.none")}</Text> : null}
               {drivers.map((d) => (
-                <Pressable key={d.id} onPress={() => setView({ v: "driver", id: d.id })} accessibilityRole="button" testID={`driver-${d.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: t.rule }}>
+                <Pressable key={d.id} onPress={() => { if (voiced) { setPrefill(voiced); setView({ v: voiced.form === "rickshawTrip" ? "trips" : "pay", id: d.id }); setVoiced(null); } else setView({ v: "driver", id: d.id }); }} accessibilityRole="button" testID={`driver-${d.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: t.rule }}>
                   <Avatar name={d.name} />
                   <Text style={{ flex: 1, fontSize: FONT.body + 1, fontWeight: "700", color: t.ink }} numberOfLines={1}>{d.name}</Text>
                   <View style={{ alignItems: "flex-end" }}>
@@ -64,6 +79,7 @@ export function Rickshaws({ businessId, parties, onClose }: { businessId: string
                   </View>
                 </Pressable>
               ))}
+              {voiced ? <Text style={{ fontSize: FONT.body, fontWeight: "700", color: t.accent }} testID="rk-pick">{tr("rk.pick")}</Text> : null}
               <Row wrap={false}><Btn label={tr("rk.add")} onPress={() => setView({ v: "addDriver" })} /></Row>
             </>
           )}
@@ -80,11 +96,11 @@ export function Rickshaws({ businessId, parties, onClose }: { businessId: string
   if (!driver) return <View style={{ flex: 1, backgroundColor: t.bg }}>{head(tr("rk.title"), () => setView({ v: "list" }))}</View>;
 
   // ─────────── add trips: one preview, one Save ───────────
-  if (view.v === "trips") return <TripsForm key="trips" driver={driver} customers={customers} businessId={businessId} head={head(driver.name, () => setView({ v: "driver", id: driver.id }))} body={body}
+  if (view.v === "trips") return <TripsForm key="trips" prefill={prefill?.form === "rickshawTrip" ? prefill : null} driver={driver} customers={customers} businessId={businessId} head={head(driver.name, () => setView({ v: "driver", id: driver.id }))} body={body}
     onDone={async () => { await reload(); setView({ v: "driver", id: driver.id }); }} />;
 
   // ─────────── pay the driver ───────────
-  if (view.v === "pay") return <PayForm driver={driver} head={head(driver.name, () => setView({ v: "driver", id: driver.id }))} body={body} busy={busy} err={errEl}
+  if (view.v === "pay") return <PayForm prefill={prefill?.form === "rickshawPay" ? prefill : null} driver={driver} head={head(driver.name, () => setView({ v: "driver", id: driver.id }))} body={body} busy={busy} err={errEl}
     onSave={async (v) => { setBusy(true); try { await saveDriverPayment(businessId, driver.id, v); await reload(); setView({ v: "driver", id: driver.id }); } catch (e: any) { setErr(fe(e)); } setBusy(false); }} />;
 
   // ─────────── fix or cancel one trip row ───────────
@@ -94,7 +110,7 @@ export function Rickshaws({ businessId, parties, onClose }: { businessId: string
 
   // ─────────── one driver ───────────
   return <DriverPage driver={driver} head={head(driver.name, () => setView({ v: "list" }))} body={body} err={errEl}
-    onTrips={() => setView({ v: "trips", id: driver.id })} onPay={() => setView({ v: "pay", id: driver.id })}
+    onTrips={() => { setPrefill(null); setView({ v: "trips", id: driver.id }); }} onPay={() => { setPrefill(null); setView({ v: "pay", id: driver.id }); }}
     onEdit={(trip) => setView({ v: "edit", id: driver.id, trip })}
     onCancelPay={async (id) => { try { await cancelDriverPayment(id); await reload(); } catch (e: any) { setErr(fe(e)); } }} />;
 }
@@ -161,13 +177,19 @@ function DriverPage({ driver, head, body, err, onTrips, onPay, onEdit, onCancelP
 }
 
 type TripRow = { date: string; q: string; partyId?: string; customer?: string; trips: string; fare: string; add: boolean };
-function TripsForm({ driver, customers, businessId, head, body, onDone }: { driver: DriverRow; customers: PartyRow[]; businessId: string; head: ReactElement; body: object; onDone: () => void }) {
+function TripsForm({ prefill, driver, customers, businessId, head, body, onDone }: { prefill?: { id: number; rows?: RickshawTripRow[] } | null; driver: DriverRow; customers: PartyRow[]; businessId: string; head: ReactElement; body: object; onDone: () => void }) {
   const t = useTheme();
   const { tr } = useI18n();
   const blank = (p?: TripRow): TripRow => ({ date: p?.date ?? localToday(), q: "", trips: "1", fare: "", add: true });
   const [rows, setRows] = useState<TripRow[]>([blank()]);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const upd = (i: number, patch: Partial<TripRow>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const applied = useRef(0);
+  useEffect(() => { // what Jarvis heard: fills the empty first row, or adds rows; anything not said stays blank
+    if (!prefill || prefill.id === applied.current) return; applied.current = prefill.id;
+    const heard: TripRow[] = (prefill.rows ?? []).map((x) => ({ date: x.date ?? localToday(), q: x.partyId ? "" : x.customer ?? "", partyId: x.partyId, customer: x.partyId ? x.customer : undefined, trips: x.trips !== undefined ? String(x.trips) : "1", fare: x.fare !== undefined ? String(x.fare) : "", add: true }));
+    if (heard.length) setRows((rs) => (rs.length === 1 && !rs[0]!.fare && !rs[0]!.q && !rs[0]!.partyId ? heard : [...rs, ...heard]));
+  }, [prefill]);
   const written = rows.filter((r) => num(r.fare) > 0);
   const ok = written.length > 0 && written.every((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && (r.partyId || r.customer || r.q.trim() === "" || true) && num(r.trips) >= 1);
   const total = written.reduce((s, r) => s + rupeesToPaise(num(r.fare)), 0);
@@ -223,10 +245,15 @@ function TripsForm({ driver, customers, businessId, head, body, onDone }: { driv
   );
 }
 
-function PayForm({ driver, head, body, busy, err, onSave }: { driver: DriverRow; head: ReactElement; body: object; busy: boolean; err: ReactElement | null; onSave: (v: { date: string; amount: number; mode: PaymentMode }) => void }) {
+function PayForm({ prefill, driver, head, body, busy, err, onSave }: { prefill?: { id: number; pay?: RickshawPayDraft } | null; driver: DriverRow; head: ReactElement; body: object; busy: boolean; err: ReactElement | null; onSave: (v: { date: string; amount: number; mode: PaymentMode }) => void }) {
   const t = useTheme();
   const { tr } = useI18n();
   const [amount, setAmount] = useState(""); const [mode, setMode] = useState<PaymentMode | null>(null); const [date, setDate] = useState(localToday());
+  const applied = useRef(0);
+  useEffect(() => { // what Jarvis heard; anything not said stays as it is
+    if (!prefill || prefill.id === applied.current) return; applied.current = prefill.id; const p = prefill.pay ?? {};
+    if (p.amount !== undefined) setAmount(String(p.amount)); if (p.mode) setMode(p.mode); if (p.date) setDate(p.date);
+  }, [prefill]);
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }} testID="pay-form">{head}
       <ScrollView contentContainerStyle={body} keyboardShouldPersistTaps="handled">
