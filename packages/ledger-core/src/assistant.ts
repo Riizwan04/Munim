@@ -4,7 +4,7 @@ import { matchMaterial, type MaterialRef } from "./materials";
 import { foldDevanagari, hasToken, skeleton } from "./phonetic";
 import { romanizeName } from "./romanize";
 import { scanNumbers, tokenize } from "./spoken";
-import type { Entry, PartyKind, PaymentMode } from "./types";
+import type { Entry, EntryType, PartyKind, PaymentMode } from "./types";
 import type { PartyRef } from "./understand";
 
 /**
@@ -23,9 +23,9 @@ export interface AssistCtx {
   /** which section the owner is in ("rickshaws" / "truck"): decides what a bare "add a trip" means */ screenHint?: VoiceScreen;
 }
 
-export type QueryKind = "balance" | "lastPayment" | "lastPurchase" | "lastRate";
+export type QueryKind = "balance" | "lastPayment" | "lastPurchase" | "lastRate" | "lastEntry";
 export type Command =
-  | { kind: "query"; q: "balance" | "lastPayment" | "lastPurchase"; partyId: string }
+  | { kind: "query"; q: "balance" | "lastPayment" | "lastPurchase" | "lastEntry"; partyId: string }
   | { kind: "query"; q: "lastRate"; partyId: string; materialId: string }
   | { kind: "query"; q: "totalDue" | "topDue" | "today" | "totalOwe" | "topOwe" }
   | { kind: "needParty"; then: QueryKind | "remind" | "open"; materialText?: string }
@@ -111,7 +111,7 @@ export function parseSpokenDate(text: string, today: string): string | null {
 export const isDateWord = (w: string) => w in MONTHS || YESTERDAY.has(w) || DAYBEFORE.has(w) || TODAYW.has(w) || /^(tareekh|tarikh|taarikh|date|तारीख|तारीख़|तारिख|को)$/.test(w) || /^\d{1,2}(st|nd|rd|th)$/.test(w);
 
 // ───────── reading the sentence ─────────
-const QWORD = S(["kitna", "kitne", "kitni", "kab", "kya", "kiska", "kaun", "kiski", "last", "pichla", "pichli", "pichle", "aakhri", "akhri", "previous", "much", "when", "what", "which", "who", "tell", "batao", "bata", "bolo", "बताओ", "बता", "कितना", "कितने", "कितनी", "कब", "क्या", "किसका", "कौन", "पिछला", "पिछली", "आख़िरी", "आखिरी", "आखरी", "किती", "केव्हा", "कधी", "सांग", "शेवटचा", "शेवटची"]);
+const QWORD = S(["how", "many", "show", "list", "count", "average", "kitna", "kitne", "kitni", "kab", "kya", "kiska", "kaun", "kiski", "last", "pichla", "pichli", "pichle", "aakhri", "akhri", "previous", "much", "when", "what", "which", "who", "tell", "batao", "bata", "bolo", "बताओ", "बता", "कितना", "कितने", "कितनी", "कब", "क्या", "किसका", "कौन", "पिछला", "पिछली", "आख़िरी", "आखिरी", "आखरी", "किती", "केव्हा", "कधी", "सांग", "शेवटचा", "शेवटची"]);
 const LASTW = S(["last", "pichla", "pichli", "pichle", "aakhri", "akhri", "previous", "latest", "पिछला", "पिछली", "पिछले", "आख़िरी", "आखिरी", "आखरी", "शेवटचा", "शेवटची", "मागचा", "मागची"]);
 const WHEN = S(["kab", "when", "date", "tareekh", "tarikh", "कब", "तारीख", "तारीख़", "केव्हा", "कधी"]);
 const PAY = S(["payment", "paid", "pay", "diya", "diye", "paisa", "paise", "bhugtan", "jama", "received", "mila", "दिया", "दिए", "दिये", "पैसा", "पैसे", "भुगतान", "जमा", "पेमेंट", "दिले", "दिली", "पैसे"]);
@@ -138,6 +138,7 @@ const TRUCKW = S(["truck", "trucks", "ट्रक", "ट्रॅक", "ट्�
 const BOOKW = S(["book", "daybook", "dailybook", "diary", "बुक", "डेलीबुक", "डायरी", "रोजनिशी"]);
 const DAILYW = S(["daily", "day", "roz", "rojana", "डेली", "रोज", "रोजचा", "दैनिक"]);
 const PAYV = S(["paid", "pay", "payment", "diya", "diye", "de", "dena", "bhugtan", "दिया", "दिए", "दिये", "भुगतान", "पेमेंट", "दिले", "दिली"]);
+const ENTRYW = S(["entry", "entries", "transaction", "transactions", "lenden", "lendein", "एंट्री", "एन्ट्री", "एंट्रीज", "लेनदेन", "नोंद", "नोंदी"]);
 const SCREENS: [Set<string>, VoiceScreen][] = [
   [S(["report", "reports", "रिपोर्ट", "रिपोर्ट्स", "अहवाल"]), "reports"], [S(["items", "item", "materials", "stock", "आइटम", "आयटम", "माल", "सामान"]), "items"],
   [S(["reminders", "reminder", "रिमाइंडर", "आठवण"]), "reminders"], [S(["settings", "setting", "सेटिंग", "सेटिंग्स", "सेटिंग्ज"]), "settings"],
@@ -212,6 +213,7 @@ export function routeCommand(text: string, ctx: AssistCtx): Command | null {
   }
   if (hasQ && (anyOf(toks, WHEN) || anyOf(toks, LASTW)) && anyOf(toks, PAY) && !anyOf(toks, BUY)) return needs("lastPayment");
   if (hasQ && (anyOf(toks, WHEN) || anyOf(toks, LASTW)) && anyOf(toks, BUY)) return needs("lastPurchase");
+  if ((hasQ || anyOf(toks, LASTW)) && anyOf(toks, LASTW) && anyOf(toks, ENTRYW) && !anyOf(toks, PAY) && !anyOf(toks, BUY)) return needs("lastEntry");
   if (hasQ && anyOf(toks, OWE)) return needs("balance");
   if (hasQ && anyOf(toks, S(["kitna", "much", "कितना", "किती"])) && (anyOf(toks, S(["dena", "देना", "देणे", "owe", "owes", "pay"])) || party)) return needs("balance");
   // "open Santosh" / "Santosh kholo"
@@ -238,6 +240,12 @@ export function lastPayment(entries: Entry[]): { date: string; amount: Paise; mo
   const ps = entries.filter((e) => e.status === "active" && (e.type === "payment" || e.type === "payment_out") && !e.chequeBounced).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id.localeCompare(a.id)));
   const e = ps[0];
   return e ? { date: e.date, amount: -entryEffect(e), mode: e.paymentMode } : null;
+}
+/** The newest entry of any kind (sale, payment, purchase …): what it was, when, for how much, and the items. */
+export function lastEntry(entries: Entry[], names: (id: string) => string): { date: string; type: EntryType; amount: Paise; items: string[] } | null {
+  const es = entries.filter((e) => e.status === "active").sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id.localeCompare(a.id)));
+  const e = es[0];
+  return e ? { date: e.date, type: e.type, amount: Math.abs(entryEffect(e)), items: [...new Set((e.lines ?? []).map((l) => names(l.materialId)))] } : null;
 }
 /** The newest sale: its date, the items sold and the entry total. */
 export function lastPurchase(entries: Entry[], names: (id: string) => string): { date: string; items: string[]; total: Paise } | null {

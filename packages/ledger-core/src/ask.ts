@@ -8,6 +8,7 @@ import { lastPayment, lastPurchase } from "./assistant";
 import type { Entry, EntryType } from "./types";
 import { driverOwed, driverSummary, type RickshawPayment, type RickshawTrip } from "./rickshaw";
 import { truckSummary, type TruckTrip } from "./truck";
+import { aggregateRecords, buildCollections, describeCollections, queryRecords, type Collection } from "./collections";
 
 /**
  * "Ask anything about my business". An AI model reads the question and chooses among the READ-ONLY tools below; the tools run here, in code, on
@@ -16,7 +17,7 @@ import { truckSummary, type TruckTrip } from "./truck";
  */
 export interface AskParty { id: string; name: string; nicknames: string[]; opening: Paise; creditLimit: Paise | null; sites: { id: string; name: string }[]; /** customer (owes us) or supplier (we owe them); customer when missing */ kind?: "customer" | "supplier" }
 export interface AskDriver { id: string; name: string; opening: Paise; trips: RickshawTrip[]; payments: RickshawPayment[] }
-export interface AskData { today: string; parties: AskParty[]; entries: Entry[]; materials: MaterialRef[]; /** rickshaw drivers with their trips and payments */ drivers?: AskDriver[]; /** the own truck's trips */ truck?: TruckTrip[] }
+export interface AskData { today: string; parties: AskParty[]; entries: Entry[]; materials: MaterialRef[]; /** more kinds of records (staff, expenses …): each one is a table the assistant can read */ extraCollections?: Collection[]; /** rickshaw drivers with their trips and payments */ drivers?: AskDriver[]; /** the own truck's trips */ truck?: TruckTrip[] }
 
 export interface ToolDef { name: string; description: string; input_schema: Record<string, unknown> }
 const str = (description: string) => ({ type: "string", description });
@@ -32,12 +33,18 @@ export const ASK_TOOLS: ToolDef[] = [
   { name: "rank_parties", description: "Rank customers or suppliers (top n, max 20) by: balance (who owes most / whom we owe most), sales or purchases, payments, or overdue_days, optionally within a date range. Use kind to choose customers or suppliers.", input_schema: { type: "object", properties: { kind: KIND, by: { type: "string", enum: ["balance", "sales", "purchases", "payments", "overdue_days"] }, from: date("first date"), to: date("last date"), n: { type: "integer" } }, required: ["by"] } },
   { name: "item_report", description: "For ONE item (brand): quantity sold per unit, sales amount, average and latest rate, and its top buyers, optionally within a date range.", input_schema: { type: "object", properties: { item: str("item name"), from: date("first date"), to: date("last date") }, required: ["item"] } },
   { name: "rate_history", description: "The rates one customer was charged for one item over time (newest first, max 20).", input_schema: { type: "object", properties: { party_id: str("customer id"), item: str("item name") }, required: ["party_id", "item"] } },
+  { name: "list_collections", description: "ALL the kinds of records the app holds (entries, entry_lines, parties, items, rickshaw_drivers, rickshaw_trips, rickshaw_payments, truck_trips …) with their columns and row counts. Call this first when unsure what data exists.", input_schema: { type: "object", properties: {} } },
+  { name: "query_records", description: "Read rows from ANY collection: filter (field, op eq|ne|gt|gte|lt|lte|contains|in, value), sort, choose columns, up to 50 rows. Dates are YYYY-MM-DD. Money is in rupees. Newest first by default. Use for questions like 'what was the last entry of X', 'show Santosh's payments in November', 'the last 5 truck trips'.", input_schema: { type: "object", properties: { collection: str("collection name"), filters: { type: "array", description: "list of {field, op, value}", items: { type: "object", properties: { field: { type: "string" }, op: { type: "string", enum: ["eq", "ne", "gt", "gte", "lt", "lte", "contains", "in"] }, value: {} }, required: ["field", "op", "value"] } }, order_by: str("column to sort by"), direction: { type: "string", enum: ["asc", "desc"] }, limit: { type: "number", description: "rows to return, max 50" }, fields: { type: "array", items: { type: "string" }, description: "columns to return" } }, required: ["collection"] } },
+  { name: "aggregate", description: "Count / sum / avg / min / max over ANY collection, optionally per group (for example sales per customer, bags per item per month, trips per driver). All arithmetic is done by code. Use for totals, 'how many', 'how much in total', 'which X the most'.", input_schema: { type: "object", properties: { collection: str("collection name"), op: { type: "string", enum: ["count", "sum", "avg", "min", "max"] }, field: str("number column to sum / average (not needed for count)"), group_by: str("column to group by (optional)"), filters: { type: "array", items: { type: "object", properties: { field: { type: "string" }, op: { type: "string", enum: ["eq", "ne", "gt", "gte", "lt", "lte", "contains", "in"] }, value: {} }, required: ["field", "op", "value"] } } }, required: ["collection", "op"] } },
   { name: "rickshaw_summary", description: "Rickshaw drivers (paid weekly or monthly): for ONE driver by name, or for all: how much we owe now, trips, fare, payments made, and the fare split by customer, optionally within a date range. Amounts are rupees.", input_schema: { type: "object", properties: { driver: str("driver name, empty for all drivers"), from: date("first date"), to: date("last date") } } },
   { name: "truck_summary", description: "The shop's own truck: number of trips, quantity carried per unit and per cement type, and costs (diesel, driver, toll, other) within a date range. Amounts are rupees.", input_schema: { type: "object", properties: { from: date("first date"), to: date("last date") } } },
   { name: "list_items", description: "The shop's item list: name, category and units.", input_schema: { type: "object", properties: {} } },
 ];
 
 const rupees = (p: Paise) => Math.round(p / 100);
+const colCache = new WeakMap<AskData, Collection[]>();
+/** The tables are built once per copy of the data (the assistant reloads its copy before every answer). */
+export const collectionsOf = (d: AskData): Collection[] => { let c = colCache.get(d); if (!c) { c = buildCollections(d); colCache.set(d, c); } return c; };
 const kindOfParty = (d: AskData, id: string) => d.parties.find((p) => p.id === id)?.kind ?? "customer";
 const norm = (s: string) => s.toLowerCase().trim();
 
@@ -141,6 +148,9 @@ export function runAskTool(name: string, input: Record<string, any>, d: AskData)
       for (const e of active(d).filter((x) => x.partyId === input.party_id && x.type === "sale")) for (const l of e.lines ?? []) if (ids.includes(l.materialId)) out.push({ date: e.date, item: matName(d, l.materialId), rate_rupees: rupees(l.rate), quantity: l.quantity / 1000, unit: l.unit });
       return { rates: out.sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 20) };
     }
+    case "list_collections": return describeCollections(collectionsOf(d));
+    case "query_records": return queryRecords(collectionsOf(d), input);
+    case "aggregate": return aggregateRecords(collectionsOf(d), input);
     case "rickshaw_summary": {
       const want = String(input.driver ?? "").trim().toLowerCase();
       const range = { from: typeof input.from === "string" ? input.from : undefined, to: typeof input.to === "string" ? input.to : d.today };

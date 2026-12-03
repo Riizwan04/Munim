@@ -32,7 +32,7 @@ describe("ask tools: read-only, computed by code, on the owner's data only", () 
   it("bad input is an error the model can read, never a crash; every tool is read-only", () => {
     expect(runAskTool("party_overview", { party_id: "zzz" }, data)).toEqual({ error: "unknown party_id" });
     expect(runAskTool("delete_everything", {}, data)).toMatchObject({ error: expect.any(String) });
-    expect(ASK_TOOLS.map((t) => t.name).every((n) => /^(find|party|list|totals|rank|item|rate|rickshaw|truck)/.test(n))).toBe(true);
+    expect(ASK_TOOLS.map((t) => t.name).every((n) => /^(find|party|list|totals|rank|item|rate|rickshaw|truck|aggregate|query)/.test(n))).toBe(true);
   });
   it("only the data handed to it is visible: another business's parties cannot be found", () => {
     expect((runAskTool("find_party", { query: "Rahul" }, data) as any).matches).toEqual([]);

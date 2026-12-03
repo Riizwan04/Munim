@@ -29,9 +29,9 @@ const CALL_TIMEOUT = 12000;
 let keyterms: string[] = [];
 export const setSarvamKeyterms = (k: string[]) => { keyterms = k.slice(0, 50); };
 /** Calls the "sarvam" function. A failure carries the REAL reason (the function's own message), not just "non-2xx". */
-export async function sarvamCall<T>(body: Record<string, unknown>): Promise<T> {
-  const r = await Promise.race([supabase.functions.invoke("sarvam", { body }), new Promise<null>((res) => setTimeout(() => res(null), CALL_TIMEOUT))]);
-  if (!r) throw new Error("timeout (no answer in 12 s)");
+export async function sarvamCall<T>(body: Record<string, unknown>, timeoutMs = CALL_TIMEOUT): Promise<T> {
+  const r = await Promise.race([supabase.functions.invoke("sarvam", { body }), new Promise<null>((res) => setTimeout(() => res(null), timeoutMs))]);
+  if (!r) throw new Error(`timeout (no answer in ${Math.round(timeoutMs / 1000)} s)`);
   if (r.error) {
     let msg = r.error.message;
     try { const res = (r.error as any).context; if (res && typeof res.json === "function") { const b = await res.json(); if (b?.error) msg = `${res.status ?? ""} ${b.error}`.trim(); } } catch { /* keep the generic text */ }
@@ -139,5 +139,5 @@ export async function sarvamSpeak(text: string, lang: SpeakLang): Promise<void> 
 /** Free-text help from Sarvam's chat model (for questions the built-in rules cannot answer). Null when unavailable. */
 export async function sarvamChat(messages: { role: "system" | "user" | "assistant"; content: string }[]): Promise<string | null> {
   if (!sarvamUsable()) return null;
-  try { return (await call<{ text: string }>({ op: "chat", messages })).text || null; } catch (e: any) { pauseSarvam(String(e?.message ?? e)); return null; }
+  try { return (await call<{ text: string }>({ op: "chat", messages }, 30000)).text || null; } catch (e: any) { noteSarvamError(String(e?.message ?? e)); return null; } // a slow answer must not switch off listening and speaking
 }

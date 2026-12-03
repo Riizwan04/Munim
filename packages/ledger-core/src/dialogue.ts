@@ -8,7 +8,7 @@ import type { Paise } from "./money";
 import { rateLooksUnusual, suggestRate } from "./rates";
 import { dateToSpeech, qtyToSpeech, rupeesToSpeech, spellAcronyms, unitToSpeech, modeToSpeech, type SpeakLang } from "./speak";
 import { hasToken, isDevanagari } from "./phonetic";
-import { hasQuestionWord, lastPayment, lastPurchase, parseSpokenDate, partyIn, routeCommand, stripWakeWord, topDue, topOwe, totalDue, totalOwe, type AssistantAction, type Command, type Overview } from "./assistant";
+import { hasQuestionWord, lastEntry, lastPayment, lastPurchase, parseSpokenDate, partyIn, routeCommand, stripWakeWord, topDue, topOwe, totalDue, totalOwe, type AssistantAction, type Command, type Overview } from "./assistant";
 import { scanNumbers, tokenize } from "./spoken";
 import { HAS_LINES, IS_PAYMENT, type Entry, type EntryType, type PaymentMode } from "./types";
 import { heuristicUnderstand, normalizeUnit, resolveUtterance, unitOf, type ParsedUtterance, type PartyRef, type Question, type UnderstandContext } from "./understand";
@@ -438,6 +438,7 @@ export class Dialogue {
     switch (pc.q) {
       case "balance": { const bal = partyBalance(info.opening, entries); if (sup) return bal > 0 ? { key: "a.owe", vars: { party, amount: { rupees: bal } } } : bal < 0 ? { key: "a.oweAdvance", vars: { party, amount: { rupees: -bal } } } : { key: "a.oweClear", vars: { party } }; return bal > 0 ? { key: "a.balance", vars: { party, amount: { rupees: bal } } } : bal < 0 ? { key: "a.balanceAdvance", vars: { party, amount: { rupees: -bal } } } : { key: "a.balanceClear", vars: { party } }; }
       case "lastPayment": { const lp = lastPayment(entries); if (sup) return !lp ? { key: "a.noPaid", vars: { party } } : lp.mode ? { key: "a.lastPaidMode", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount }, mode: { mode: lp.mode } } } : { key: "a.lastPaid", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount } } }; return !lp ? { key: "a.noPayment", vars: { party } } : lp.mode ? { key: "a.lastPaymentMode", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount }, mode: { mode: lp.mode } } } : { key: "a.lastPayment", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount } } }; }
+      case "lastEntry": { const le = lastEntry(entries, matName); return !le ? { key: "a.noEntry", vars: { party } } : { key: le.items.length ? "a.lastEntryItems" : "a.lastEntry", vars: { party, type: { say: { key: `a.t.${le.type}` } }, amount: { rupees: le.amount }, date: { date: le.date }, items: le.items.join(", ") } }; }
       case "lastPurchase": { const lp = lastPurchase(entries, matName); if (sup) return !lp ? { key: "a.noBought", vars: { party } } : { key: "a.lastBought", vars: { party, date: { date: lp.date }, items: { list: lp.items.map((n) => ({ name: n })) }, amount: { rupees: lp.total } } }; return !lp ? { key: "a.noPurchase", vars: { party } } : { key: "a.lastPurchase", vars: { party, date: { date: lp.date }, items: { list: lp.items.map((n) => ({ name: n })) }, amount: { rupees: lp.total } } }; }
       case "lastRate": {
         let best: { date: string; rate: Paise; unit: string; id: string } | undefined;
