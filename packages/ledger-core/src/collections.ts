@@ -29,7 +29,7 @@ export function buildCollections(d: AskData): Collection[] {
     return {
       id: e.id, date: e.date, type: e.type as EntryType, party: p?.name ?? "?", party_kind: p?.kind ?? "customer", amount_rupees: rs(Math.abs(entryEffect(e))), effect_rupees: rs(entryEffect(e)),
       payment_mode: e.paymentMode ?? null, site: e.siteId ? siteName.get(e.siteId) ?? null : null,
-      items: (e.lines ?? []).map((l) => mat.get(l.materialId)?.name ?? "?").join(", ") || null, extra: e.extra ? Object.entries(e.extra).map(([k, v]) => `${k}: ${v}`).join(", ") : null,
+      items: (e.lines ?? []).map((l) => `${Math.round(l.quantity) / 1000} ${l.unit} ${mat.get(l.materialId)?.name ?? "?"}`).join(", ") || null, extra: e.extra ? Object.entries(e.extra).map(([k, v]) => `${k}: ${v}`).join(", ") : null,
     } as Record<string, Cell>;
   });
   const lines = act.flatMap((e) => (e.lines ?? []).map((l) => {
@@ -51,7 +51,7 @@ export function buildCollections(d: AskData): Collection[] {
 
   return [
     { name: "entries", description: "Every active ledger entry of customers and suppliers: sales, payments received, purchases, payments made, returns, discounts, charges (transport). Oldest first. effect_rupees is + when the person owes more.", rows: entries,
-      fields: [f("date", "date", "entry date"), f("type", "string", "sale | payment | purchase | payment_out | return | discount | charge"), f("party", "string", "customer or supplier name"), f("party_kind", "string", "customer | supplier"), f("amount_rupees", "number", "entry total, always positive"), f("effect_rupees", "number", "change in what is owed (signed)"), f("payment_mode", "string", "cash | upi | cheque | bank"), f("site", "string", "construction site, if any"), f("items", "string", "item names"), f("extra", "string", "the customer's own fields (vehicle no., rickshaw …)")] },
+      fields: [f("date", "date", "entry date"), f("type", "string", "sale | payment | purchase | payment_out | return | discount | charge"), f("party", "string", "customer or supplier name"), f("party_kind", "string", "customer | supplier"), f("amount_rupees", "number", "entry total, always positive"), f("effect_rupees", "number", "change in what is owed (signed)"), f("payment_mode", "string", "cash | upi | cheque | bank"), f("site", "string", "construction site, if any"), f("items", "string", "items with quantity and unit, e.g. \"10 bag ACC cement\""), f("extra", "string", "the customer's own fields (vehicle no., rickshaw …)")] },
     { name: "entry_lines", description: "Every item line of sales / purchases / returns: what was sold or bought, quantity, rate, amount, to or from whom.", rows: lines,
       fields: [f("date", "date", "entry date"), f("type", "string", "sale | purchase | return"), f("party", "string", "customer or supplier"), f("party_kind", "string", "customer | supplier"), f("item", "string", "item name"), f("category", "string", "item category (Cement, Sand …)"), f("quantity", "number", "quantity in the unit"), f("unit", "string", "bag | kg | ton | mtr | ltr | nos | butti | brass | trolley"), f("rate_rupees", "number", "rate per unit"), f("amount_rupees", "number", "line total"), f("site", "string", "site, if any")] },
     { name: "parties", description: "Every customer and supplier with what is owed now (customers owe us; for suppliers it is what we owe them), opening balance, credit limit, number of entries, last entry and last payment dates.", rows: parties,

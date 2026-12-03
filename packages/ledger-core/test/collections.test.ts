@@ -27,7 +27,7 @@ describe("every record type is a table the assistant can read", () => {
   });
   it("the last entry of Ajit", () => {
     const r: any = queryRecords(cols, { collection: "entries", filters: [{ field: "party", op: "eq", value: "ajit" }], limit: 1 });
-    expect(r.rows[0]).toMatchObject({ date: "2026-12-01", type: "sale", party: "Ajit", amount_rupees: 4100, items: "Sand" });
+    expect(r.rows[0]).toMatchObject({ date: "2026-12-01", type: "sale", party: "Ajit", amount_rupees: 4100, items: "1 trolley Sand" });
   });
   it("Ajit's payments, and the vehicle number kept on a sale", () => {
     expect((queryRecords(cols, { collection: "entries", filters: [{ field: "party", op: "contains", value: "aji" }, { field: "type", op: "eq", value: "payment" }] }) as any).rows[0]).toMatchObject({ amount_rupees: 5000, payment_mode: "upi" });

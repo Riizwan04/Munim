@@ -242,16 +242,16 @@ export function lastPayment(entries: Entry[]): { date: string; amount: Paise; mo
   return e ? { date: e.date, amount: -entryEffect(e), mode: e.paymentMode } : null;
 }
 /** The newest entry of any kind (sale, payment, purchase …): what it was, when, for how much, and the items. */
-export function lastEntry(entries: Entry[], names: (id: string) => string): { date: string; type: EntryType; amount: Paise; items: string[] } | null {
+export function lastEntry(entries: Entry[], names: (id: string) => string): { date: string; type: EntryType; amount: Paise; items: string[]; lines: { name: string; qty: number; unit: string }[] } | null {
   const es = entries.filter((e) => e.status === "active").sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id.localeCompare(a.id)));
   const e = es[0];
-  return e ? { date: e.date, type: e.type, amount: Math.abs(entryEffect(e)), items: [...new Set((e.lines ?? []).map((l) => names(l.materialId)))] } : null;
+  return e ? { date: e.date, type: e.type, amount: Math.abs(entryEffect(e)), items: [...new Set((e.lines ?? []).map((l) => names(l.materialId)))], lines: (e.lines ?? []).map((l) => ({ name: names(l.materialId), qty: l.quantity, unit: l.unit })) } : null;
 }
 /** The newest sale: its date, the items sold and the entry total. */
-export function lastPurchase(entries: Entry[], names: (id: string) => string): { date: string; items: string[]; total: Paise } | null {
+export function lastPurchase(entries: Entry[], names: (id: string) => string): { date: string; items: string[]; lines: { name: string; qty: number; unit: string }[]; total: Paise } | null {
   const ss = entries.filter((e) => e.status === "active" && (e.type === "sale" || e.type === "purchase")).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id.localeCompare(a.id)));
   const e = ss[0];
-  return e ? { date: e.date, items: [...new Set((e.lines ?? []).map((l) => names(l.materialId)))], total: entryEffect(e) } : null;
+  return e ? { date: e.date, items: [...new Set((e.lines ?? []).map((l) => names(l.materialId)))], lines: (e.lines ?? []).map((l) => ({ name: names(l.materialId), qty: l.quantity, unit: l.unit })), total: entryEffect(e) } : null;
 }
 /** Everyone's balance, biggest first (customers who owe). */
 /** Customers who owe us, biggest first. */

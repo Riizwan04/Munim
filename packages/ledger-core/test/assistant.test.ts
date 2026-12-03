@@ -25,7 +25,7 @@ describe("Munim answers questions from the ledger", () => {
   it("last payment: newest ACTIVE one, with date and mode", () => {
     expect(say(mk().heard("Santosh ne last time kab paise diye"))).toBe("Santosh Naik last paid fifty thousand rupees on twelve November, by UPI.");
   });
-  it("last purchase", () => expect(say(mk().heard("when did Santosh last buy something"))).toBe("Santosh Naik last bought on eleven November: Super, worth nineteen thousand rupees."));
+  it("last purchase", () => expect(say(mk().heard("when did Santosh last buy something"))).toBe("Santosh Naik last bought on eleven November: 50 bag Super, worth nineteen thousand rupees."));
   it("last rate for an item", () => expect(say(mk().heard("what was the last rate of JSW for Santosh"))).toBe("The last rate for Santosh Naik on JSW was three hundred sixty rupees per bag, on ten November."));
   it("totals, who owes most, today", () => {
     expect(say(mk().heard("total baaki kitna hai"))).toContain("one lakh forty-two thousand rupees. Customers who owe: 2");

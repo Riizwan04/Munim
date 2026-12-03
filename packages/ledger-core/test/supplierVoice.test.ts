@@ -52,6 +52,6 @@ describe("the last entry of a person, answered at once (no AI needed)", () => {
   it("English, Hindi, and a supplier", () => {
     expect(say(mk().heard("what was the last entry of Brick Co"))).toBe("The last entry for Brick Co: a payment made of three thousand rupees on five November.");
     expect(say(mk().heard("XYZ ki last entry kya hai"))).toContain("The last entry for Brick Co");
-    expect(say(mk("s2").heard("last entry"))).toContain("a purchase of thirty-five thousand rupees on two November, for JSW");
+    expect(say(mk("s2").heard("last entry"))).toContain("a purchase of thirty-five thousand rupees on two November, for 100 bag JSW");
   });
 });

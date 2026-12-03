@@ -58,6 +58,8 @@ interface EntryState {
 type Q = Question | { kind: "unknownParty"; spoken: string };
 
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
+/** "10 bag ACC cement": the quantity and its unit are always said with the item. */
+const withQty = (ls: { name: string; qty: number; unit: string }[]) => ls.map((l) => ({ name: `${fmt(l.qty / 1000)} ${l.unit} ${l.name}` }));
 const devNick = (p: PartyRef) => p.nicknames.find(isDevanagari);
 const sayName = (p: PartyRef) => ({ name: p.name, alt: devNick(p) });
 const matName = (m: MaterialRef) => ({ name: m.name, alt: [m.name, ...m.localNames].find(isDevanagari) });
@@ -438,8 +440,8 @@ export class Dialogue {
     switch (pc.q) {
       case "balance": { const bal = partyBalance(info.opening, entries); if (sup) return bal > 0 ? { key: "a.owe", vars: { party, amount: { rupees: bal } } } : bal < 0 ? { key: "a.oweAdvance", vars: { party, amount: { rupees: -bal } } } : { key: "a.oweClear", vars: { party } }; return bal > 0 ? { key: "a.balance", vars: { party, amount: { rupees: bal } } } : bal < 0 ? { key: "a.balanceAdvance", vars: { party, amount: { rupees: -bal } } } : { key: "a.balanceClear", vars: { party } }; }
       case "lastPayment": { const lp = lastPayment(entries); if (sup) return !lp ? { key: "a.noPaid", vars: { party } } : lp.mode ? { key: "a.lastPaidMode", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount }, mode: { mode: lp.mode } } } : { key: "a.lastPaid", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount } } }; return !lp ? { key: "a.noPayment", vars: { party } } : lp.mode ? { key: "a.lastPaymentMode", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount }, mode: { mode: lp.mode } } } : { key: "a.lastPayment", vars: { party, date: { date: lp.date }, amount: { rupees: lp.amount } } }; }
-      case "lastEntry": { const le = lastEntry(entries, matName); return !le ? { key: "a.noEntry", vars: { party } } : { key: le.items.length ? "a.lastEntryItems" : "a.lastEntry", vars: { party, type: { say: { key: `a.t.${le.type}` } }, amount: { rupees: le.amount }, date: { date: le.date }, items: le.items.join(", ") } }; }
-      case "lastPurchase": { const lp = lastPurchase(entries, matName); if (sup) return !lp ? { key: "a.noBought", vars: { party } } : { key: "a.lastBought", vars: { party, date: { date: lp.date }, items: { list: lp.items.map((n) => ({ name: n })) }, amount: { rupees: lp.total } } }; return !lp ? { key: "a.noPurchase", vars: { party } } : { key: "a.lastPurchase", vars: { party, date: { date: lp.date }, items: { list: lp.items.map((n) => ({ name: n })) }, amount: { rupees: lp.total } } }; }
+      case "lastEntry": { const le = lastEntry(entries, matName); return !le ? { key: "a.noEntry", vars: { party } } : { key: le.items.length ? "a.lastEntryItems" : "a.lastEntry", vars: { party, type: { say: { key: `a.t.${le.type}` } }, amount: { rupees: le.amount }, date: { date: le.date }, items: { list: withQty(le.lines) } } }; }
+      case "lastPurchase": { const lp = lastPurchase(entries, matName); if (sup) return !lp ? { key: "a.noBought", vars: { party } } : { key: "a.lastBought", vars: { party, date: { date: lp.date }, items: { list: withQty(lp.lines) }, amount: { rupees: lp.total } } }; return !lp ? { key: "a.noPurchase", vars: { party } } : { key: "a.lastPurchase", vars: { party, date: { date: lp.date }, items: { list: withQty(lp.lines) }, amount: { rupees: lp.total } } }; }
       case "lastRate": {
         let best: { date: string; rate: Paise; unit: string; id: string } | undefined;
         for (const e of entries) if (e.status === "active" && (e.type === "sale" || e.type === "purchase")) for (const l of e.lines ?? []) if (l.materialId === (pc as { materialId: string }).materialId && (!best || e.date > best.date || (e.date === best.date && e.id > best.id))) best = { date: e.date, rate: l.rate, unit: l.unit, id: e.id };
