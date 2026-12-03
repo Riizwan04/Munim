@@ -1,4 +1,4 @@
-import { sarvamOn, sarvamListen } from "./voice/sarvam";
+import { sarvamOn, sarvamListen, sarvamCall } from "./voice/sarvam";
 import { supabase } from "./supabase";
 import { useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
@@ -124,12 +124,12 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
         <>
           <Btn kind="ghost" label={tr("s2.voiceTest")} onPress={async () => {
             setVoiceNote("…");
-            try { const r = await supabase.functions.invoke("sarvam", { body: { op: "ping" } }); setVoiceNote(r.error ? String(r.error.message) : Object.entries(r.data ?? {}).map(([k, v]) => `${k}: ${v}`).join("\n")); } catch (e: any) { setVoiceNote(String(e?.message ?? e)); }
+            try { const r = await sarvamCall<Record<string, string>>({ op: "ping" }); setVoiceNote(Object.entries(r).map(([k, v]) => `${k}: ${v}`).join("\n")); } catch (e: any) { setVoiceNote(String(e?.message ?? e)); }
           }} />
           <Btn kind="ghost" label={tr("s2.speechTest")} onPress={async () => {
             setVoiceNote(tr("s2.speakNow"));
             const r = await sarvamListen("en").promise;
-            setVoiceNote(r.ok ? `heard: ${r.text}\nlanguage: ${r.lang} · ${r.detail ?? ""}` : `no result: ${r.reason}`);
+            setVoiceNote(r.ok ? `heard: ${r.text}\nlanguage: ${r.lang} · ${r.detail ?? ""}` : `no result: ${r.reason}${r.message ? ` · ${r.message}` : ""}`);
           }} />
           {voiceNote ? <Text style={{ fontSize: 12.5, color: t.muted }} selectable testID="voice-test">{voiceNote}</Text> : null}
         </>

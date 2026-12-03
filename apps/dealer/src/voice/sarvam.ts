@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { languageOf, type SpeakLang } from "@munim/ledger-core";
+import { encodeWav16, languageOf, type SpeakLang } from "@munim/ledger-core";
 import { supabase } from "../supabase";
 import type { Listener, ListenResult } from "./stt";
 
@@ -28,17 +28,36 @@ const CALL_TIMEOUT = 12000;
 /** The shop's own words (units, items, people): sent with every recording so Saaras v4 expects them. Set when the conversation starts. */
 let keyterms: string[] = [];
 export const setSarvamKeyterms = (k: string[]) => { keyterms = k.slice(0, 50); };
-async function call<T>(body: Record<string, unknown>): Promise<T> {
+/** Calls the "sarvam" function. A failure carries the REAL reason (the function's own message), not just "non-2xx". */
+export async function sarvamCall<T>(body: Record<string, unknown>): Promise<T> {
   const r = await Promise.race([supabase.functions.invoke("sarvam", { body }), new Promise<null>((res) => setTimeout(() => res(null), CALL_TIMEOUT))]);
-  if (!r || r.error || (r.data as any)?.error) throw new Error((r as any)?.data?.error ?? r?.error?.message ?? "timeout");
+  if (!r) throw new Error("timeout (no answer in 12 s)");
+  if (r.error) {
+    let msg = r.error.message;
+    try { const res = (r.error as any).context; if (res && typeof res.json === "function") { const b = await res.json(); if (b?.error) msg = `${res.status ?? ""} ${b.error}`.trim(); } } catch { /* keep the generic text */ }
+    throw new Error(msg);
+  }
+  if ((r.data as any)?.error) throw new Error(String((r.data as any).error));
   return r.data as T;
 }
+const call = sarvamCall;
 
 const SPEECH_RMS = 0.02;     // louder than this counts as speech
 const END_SILENCE_MS = 1600; // silence after speech that means "I am done"
 const NO_SPEECH_MS = 8000;   // nothing said at all
 const MAX_MS = 28000;        // Sarvam takes under 30 seconds per request
 
+/** The recording (webm / mp4) as a 16 kHz mono WAV: the one format Sarvam's speech-to-text surely accepts. */
+async function toWav(blob: Blob): Promise<Blob> {
+  const ac = new AudioContext();
+  try {
+    const audio = await ac.decodeAudioData(await blob.arrayBuffer());
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(audio.duration * 16000)), 16000);
+    const src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start();
+    const done = await off.startRendering();
+    return new Blob([encodeWav16(done.getChannelData(0), 16000).buffer as ArrayBuffer], { type: "audio/wav" });
+  } finally { void ac.close().catch(() => undefined); }
+}
 const blobToB64 = (b: Blob) => new Promise<string>((res, rej) => { const f = new FileReader(); f.onload = () => res(String(f.result).split(",")[1] ?? ""); f.onerror = () => rej(new Error("read")); f.readAsDataURL(b); });
 
 /** Records until a real silence follows speech, then Sarvam turns it into text (and tells which language was spoken). */
@@ -63,7 +82,8 @@ export function sarvamListen(_lang: SpeakLang): Listener & { lang?: SpeakLang } 
         if (finished || aborted) return;
         if (!heardSpeech) { done({ ok: false, reason: "no-speech" }); return; }
         try {
-          const blob = new Blob(chunks, { type: recorder?.mimeType || "audio/webm" });
+          const raw = new Blob(chunks, { type: recorder?.mimeType || "audio/webm" });
+          const blob = await toWav(raw).catch(() => raw);   // if the browser cannot convert, the original recording is sent
           const r = await call<{ text: string; lang: string; code?: string; model?: string }>({ op: "stt", audio: await blobToB64(blob), mime: blob.type, keyterms });
           if (!r.text) { done({ ok: false, reason: "no-speech" }); return; }
           const lang = languageOf(r.text, r.lang);
