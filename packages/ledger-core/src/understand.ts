@@ -57,13 +57,13 @@ export function matchParty(text: string, parties: PartyRef[]): { kind: "match"; 
 
 const UNIT_ALIASES: Record<string, string> = {
   bag: "bag", bags: "bag", baag: "bag", baags: "bag", beg: "bag", begs: "bag", goni: "bag", gonya: "bag", bori: "bag", boriyan: "bag", bore: "bag", boray: "bag", gone: "bag", butti: "butti", buttis: "butti", butty: "butti",
-  mtr: "mtr", meter: "mtr", metre: "mtr", meters: "mtr", metres: "mtr", mtrs: "mtr",
+  trip: "trip", trips: "trip", pic: "nos", pics: "nos", pc: "nos", mit: "mtr", mt: "mtr", mits: "mtr", lit: "ltr", lits: "ltr", mtr: "mtr", meter: "mtr", metre: "mtr", meters: "mtr", metres: "mtr", mtrs: "mtr",
   ltr: "ltr", litre: "ltr", liter: "ltr", litres: "ltr", liters: "ltr", kg: "kg", kilo: "kg", kgs: "kg",
   nos: "nos", no: "nos", pcs: "nos", piece: "nos", pieces: "nos", brass: "brass", trolley: "trolley", ton: "ton", tonne: "ton",
   ...Object.fromEntries(Object.entries({
     बैग: "bag", बोरी: "bag", बोरा: "bag", बोऱ्या: "bag", गोणी: "bag", गोण्या: "bag", गोण: "bag", थैली: "bag",
     बैक: "bag", बेक: "bag", बैग्ज: "bag", बेग: "bag", बेग्स: "bag", बॅग: "bag", बॅग्स: "bag", बॅग्ज: "bag", बैगस: "bag", बैगों: "bag", बैगो: "bag", बैगज: "bag", बोरे: "bag", बोरियां: "bag", बोरियाँ: "bag", बोरों: "bag", बॅगा: "bag", बेगा: "bag",
-    बुट्टी: "butti", बट्टी: "butti", बुटी: "butti", मीटर: "mtr", मिटर: "mtr", मीटरे: "mtr", लीटर: "ltr", लिटर: "ltr", किलो: "kg", किलोग्राम: "kg",
+    ट्रिप: "trip", बुट्टी: "butti", बट्टी: "butti", बुटी: "butti", मीटर: "mtr", मिटर: "mtr", मीटरे: "mtr", लीटर: "ltr", लिटर: "ltr", किलो: "kg", किलोग्राम: "kg",
     नग: "nos", पीस: "nos", नंग: "nos", ब्रास: "brass", ट्रॉली: "trolley", ट्राली: "trolley", ट्रॉल्या: "trolley", टन: "ton",
   }).map(([k, v]) => [foldDevanagari(k), v])),
 };

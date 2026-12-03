@@ -1,7 +1,7 @@
 import { createElement, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { foldDevanagari, forSide, normalizeDate, prepareBook, rupeesToPaise, type BookRow, type MaterialRef, type PartyKind, type EntryType } from "@munim/ledger-core";
+import { foldDevanagari, forSide, normalizeDate, parseWrittenQty, prepareBook, rupeesToPaise, type BookRow, type MaterialRef, type PartyKind, type EntryType } from "@munim/ledger-core";
 import { createPartyWithOpening, createSite, loadBookContext, saveMaterial, type PartyRow } from "./data";
 import { enqueueEntry, getItems, syncNow, discardItem } from "./offline/outbox";
 import { AttachSheet } from "./Import";
@@ -15,7 +15,7 @@ import { FONT, HEAD, useTheme } from "./theme";
 import { Btn, Chip, Field, Row } from "./ui";
 
 type Fresh = { kind: PartyKind; phone: string };
-type R = BookRow & { q?: string };
+type R = BookRow & { q?: string; /** the quantity as typed ("1/2", "½") */ qt?: string };
 const MODES = ["cash", "upi", "cheque", "bank"] as const;
 const KINDS = ["sale", "payment", "charge", "discount", "return"] as const;
 const blank = (prev?: R): R => ({ date: prev?.date ?? localToday(), kind: prev?.kind ?? "sale" });
@@ -41,6 +41,12 @@ export function DailyBook({ businessId, parties, onClose, onDone }: { businessId
   const [result, setResult] = useState<{ ok: number; error?: string } | null>(null);
   useEffect(() => { loadBookContext().then(setCtx).catch((e) => setErr(fe(e))); }, []);
 
+  /** In the book a customer's name is written at the end of a group of rows, with a brace: this gives that customer to the rows above that have none (up to the previous row that already has one). */
+  const applyAbove = (i: number) => setRows((rs) => {
+    const who = rs[i]!; const out = [...rs];
+    for (let j = i - 1; j >= 0; j--) { const r = out[j]!; if (r.partyId || r.newParty) break; if (r.skip || (!r.item?.trim() && r.amount === undefined && r.qty === undefined)) continue; out[j] = { ...r, partyId: who.partyId, newParty: who.newParty }; }
+    return out;
+  });
   const upd = (i: number, patch: Partial<R>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const year = new Date().getFullYear();
   const keyOf = (r: R) => (r.partyId ?? (r.newParty ? `new:${r.newParty.trim().toLowerCase()}` : ""));
@@ -162,7 +168,10 @@ export function DailyBook({ businessId, parties, onClose, onDone }: { businessId
             {!r.skip ? (
               <View style={{ gap: 8 }}>
                 {r.partyId || r.newParty ? (
-                  <Row><Chip label={`${r.partyId ? parties.find((p) => p.id === r.partyId)?.name : r.newParty}${r.newParty ? " · " + tr("db.newTag") : ""}  ✕`} on onPress={() => upd(i, { partyId: undefined, newParty: undefined, q: "" })} /></Row>
+                  <Row>
+                    <Chip label={`${r.partyId ? parties.find((p) => p.id === r.partyId)?.name : r.newParty}${r.newParty ? " · " + tr("db.newTag") : ""}  ✕`} on onPress={() => upd(i, { partyId: undefined, newParty: undefined, q: "" })} />
+                    {i > 0 ? <Chip label={"⌃ " + tr("db.above")} onPress={() => applyAbove(i)} /> : null}
+                  </Row>
                 ) : (
                   <>
                     <Field label={tr("db.party")} nativeID={`db-${i}-party`} value={r.q ?? ""} onChangeText={(v) => upd(i, { q: v })} autoCapitalize="words" />
@@ -182,7 +191,7 @@ export function DailyBook({ businessId, parties, onClose, onDone }: { businessId
             <Row>{KINDS.map((k) => <Chip key={k} label={typeLabel(k, pk)} on={kind === k} onPress={() => upd(i, { kind: k as EntryType })} />)}</Row>
             <Row wrap={false}>
               <Field label={tr("im.date")} nativeID={`db-${i}-date`} value={r.date ?? ""} onChangeText={(v) => upd(i, { date: v })} autoCapitalize="none" />
-              {items && <Field label={tr("im.qty")} nativeID={`db-${i}-qty`} keyboardType="decimal-pad" value={r.qty === undefined ? "" : String(r.qty)} onChangeText={(v) => upd(i, { qty: v === "" ? undefined : Number(v.replace(/,/g, "")) || 0 })} />}
+              {items && <Field label={tr("im.qty")} nativeID={`db-${i}-qty`} keyboardType="decimal-pad" value={r.qt ?? (r.qty === undefined ? "" : String(r.qty))} onChangeText={(v) => upd(i, { qt: v, qty: parseWrittenQty(v) })} />}
               {items && <Field label={tr("im.unit")} nativeID={`db-${i}-unit`} value={r.unit ?? ""} onChangeText={(v) => upd(i, { unit: v })} autoCapitalize="none" />}
             </Row>
             <Row wrap={false}>

@@ -50,7 +50,7 @@ export function validUnit(material: MaterialRef, unit: string): boolean {
 }
 
 /** Units offered for an item the shop has never sold before, until the owner says which one. */
-export const NEW_ITEM_UNITS = ["bag", "nos", "kg", "mtr", "ltr", "butti", "brass", "trolley", "ton"];
+export const NEW_ITEM_UNITS = ["bag", "nos", "kg", "mtr", "ltr", "butti", "brass", "trolley", "trip", "ton"];
 
 /** "Acc cement" → "ACC cement" for short all-letter words; Devanagari is left exactly as heard. */
 export function prettyItemName(words: string[]): string {

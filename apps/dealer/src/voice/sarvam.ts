@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { encodeWav16, languageOf, type SpeakLang } from "@munim/ledger-core";
+import { encodeWav16, languageOf, type OcrResult, type SpeakLang } from "@munim/ledger-core";
 import { supabase } from "../supabase";
 import type { Listener, ListenResult } from "./stt";
 
@@ -134,6 +134,28 @@ export async function sarvamSpeak(text: string, lang: SpeakLang): Promise<void> 
     a.onerror = () => { clearTimeout(guard); reject(new Error("playback")); };
     a.play().catch((e) => { clearTimeout(guard); reject(new Error(`audio blocked: ${e?.name ?? e}`)); });
   });
+}
+
+/** A customer's page photo as a JPEG of at most ~2400 px (smaller to send, still readable), or the PDF as it is. */
+async function pageToB64(uri: string, kind: "image" | "pdf"): Promise<{ b64: string; mime: string }> {
+  const blob = await (await fetch(uri)).blob();
+  if (kind === "image" && typeof document !== "undefined" && typeof createImageBitmap === "function") {
+    try {
+      const bmp = await createImageBitmap(blob);
+      const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+      const jpg: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("image"))), "image/jpeg", 0.88));
+      return { b64: await blobToB64(jpg), mime: "image/jpeg" };
+    } catch { /* send the original */ }
+  }
+  return { b64: await blobToB64(blob), mime: blob.type || (kind === "pdf" ? "application/pdf" : "image/jpeg") };
+}
+/** Sarvam Document AI reads a customer's handwritten page: the rows as it saw them (the owner checks every one). Can take up to ~2 minutes. */
+export async function sarvamOcr(uri: string, kind: "image" | "pdf"): Promise<OcrResult> {
+  const { b64, mime } = await pageToB64(uri, kind);
+  const r = await call<{ result: OcrResult | null }>({ op: "ocr", image: b64, mime }, 125000);
+  return r.result ?? {};
 }
 
 /** Free-text help from Sarvam's chat model (for questions the built-in rules cannot answer). Null when unavailable. */

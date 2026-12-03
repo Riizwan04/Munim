@@ -24,4 +24,4 @@ export const PRESETS: Preset[] = [
 export const getPreset = (key: string) => PRESETS.find((p) => p.key === key);
 
 /** Units offered as one-tap chips when adding an item. */
-export const COMMON_UNITS = ["bag", "nos", "kg", "ltr", "butti", "mtr", "brass", "trolley", "ton", "box", "pkt", "dozen"];
+export const COMMON_UNITS = ["bag", "nos", "kg", "ltr", "butti", "mtr", "brass", "trolley", "trip", "ton", "box", "pkt", "dozen"];

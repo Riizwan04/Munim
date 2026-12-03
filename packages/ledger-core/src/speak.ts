@@ -64,9 +64,9 @@ export function qtyToSpeech(milli: number, lang: SpeakLang): string {
 }
 
 const UNIT_WORDS: Record<SpeakLang, Record<string, [string, string]>> = {
-  en: { bag: ["bag", "bags"], butti: ["butti", "butti"], mtr: ["metre", "metres"], ltr: ["litre", "litres"], kg: ["kilo", "kilos"], nos: ["piece", "pieces"], brass: ["brass", "brass"], trolley: ["trolley", "trolleys"], ton: ["ton", "tons"] },
-  hi: { bag: ["बैग", "बैग"], butti: ["बुट्टी", "बुट्टी"], mtr: ["मीटर", "मीटर"], ltr: ["लीटर", "लीटर"], kg: ["किलो", "किलो"], nos: ["नग", "नग"], brass: ["ब्रास", "ब्रास"], trolley: ["ट्रॉली", "ट्रॉली"], ton: ["टन", "टन"] },
-  mr: { bag: ["गोणी", "गोण्या"], butti: ["बुट्टी", "बुट्टी"], mtr: ["मीटर", "मीटर"], ltr: ["लिटर", "लिटर"], kg: ["किलो", "किलो"], nos: ["नग", "नग"], brass: ["ब्रास", "ब्रास"], trolley: ["ट्रॉली", "ट्रॉल्या"], ton: ["टन", "टन"] },
+  en: { bag: ["bag", "bags"], butti: ["butti", "butti"], mtr: ["metre", "metres"], ltr: ["litre", "litres"], kg: ["kilo", "kilos"], nos: ["piece", "pieces"], brass: ["brass", "brass"], trolley: ["trolley", "trolleys"], trip: ["trip", "trips"], ton: ["ton", "tons"] },
+  hi: { bag: ["बैग", "बैग"], butti: ["बुट्टी", "बुट्टी"], mtr: ["मीटर", "मीटर"], ltr: ["लीटर", "लीटर"], kg: ["किलो", "किलो"], nos: ["नग", "नग"], brass: ["ब्रास", "ब्रास"], trolley: ["ट्रॉली", "ट्रॉली"], trip: ["ट्रिप", "ट्रिप"], ton: ["टन", "टन"] },
+  mr: { bag: ["गोणी", "गोण्या"], butti: ["बुट्टी", "बुट्टी"], mtr: ["मीटर", "मीटर"], ltr: ["लिटर", "लिटर"], kg: ["किलो", "किलो"], nos: ["नग", "नग"], brass: ["ब्रास", "ब्रास"], trolley: ["ट्रॉली", "ट्रॉल्या"], trip: ["ट्रिप", "ट्रिप"], ton: ["टन", "टन"] },
 };
 export function unitToSpeech(unit: string, milli: number, lang: SpeakLang): string {
   const w = UNIT_WORDS[lang][unit.toLowerCase()];

@@ -1,9 +1,10 @@
 import { createElement, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { IMPORT_TEMPLATE, forSide, checkText, formatINR, parseScanJson, partyIn, prepareImport, rupeesToPaise, tableToPage, tokenize, type MaterialRef, type PreparedImport, type ScannedPage, type ScannedRow } from "@munim/ledger-core";
+import { IMPORT_TEMPLATE, ocrToPage, forSide, checkText, formatINR, parseScanJson, partyIn, prepareImport, rupeesToPaise, tableToPage, tokenize, type MaterialRef, type PreparedImport, type ScannedPage, type ScannedRow } from "@munim/ledger-core";
 import { createPartyWithOpening, loadImportContext, saveEntry, saveMaterial, scanPagePhoto, setOpeningBalance, type PartyRow } from "./data";
 import { shareText } from "./share";
+import { sarvamOcr, sarvamOn } from "./voice/sarvam";
 import { pickWebFile } from "./files";
 import { localToday } from "./dates";
 import { useI18n, type Key } from "./i18n";
@@ -90,7 +91,17 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
   }
   const goMethod = (m: Method) => { setMethod(m); setErr(""); setInfo(""); if (m === "opening") { setOpenVals(Object.fromEntries(parties.map((p) => [p.id, p.opening ? String(p.opening / 100) : ""]))); setOpenBase(Object.fromEntries(parties.map((p) => [p.id, p.opening]))); setStep("opening"); } else if (party) setStep(m === "photo" ? "photo" : "source"); else setStep("party"); };
   const afterParty = () => { if (pending) void runPick(pending, false); else setStep("source"); };
-  function startTyping(p: { uri: string; kind: "image" | "pdf" }) { setPhoto(p); setShowPhoto(true); setPage({ rows: [{}], year: new Date().getFullYear() }); setStep("review"); }
+  function startTyping(p: { uri: string; kind: "image" | "pdf" }) { setPhoto(p); setShowPhoto(true); setPage({ rows: [{}], year: new Date().getFullYear() }); setStep("review"); if (sarvamOn()) void readPage(p); }
+  /** Sarvam Document AI reads the page into rows; they land in the same review as typed rows. Nothing is saved: every row is checked against the photo first. */
+  async function readPage(p: { uri: string; kind: "image" | "pdf" }) {
+    setBusy(true); setErr(""); setInfo("");
+    try {
+      const r = await sarvamOcr(p.uri, p.kind);
+      const { page: pg, skipped } = ocrToPage(r, new Date().getFullYear());
+      setPage(pg); setInfo(tr("im2.readDone", { n: pg.rows.filter((x) => x.item || x.amount !== undefined).length, s: skipped }));
+    } catch (e: any) { setErr(tr("im2.readFail", { err: fe(e) })); }
+    setBusy(false);
+  }
   async function pickImage(camera: boolean) {
     setErr("");
     const r = camera ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 }) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
@@ -243,6 +254,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
           <View style={{ flexDirection: "row", gap: 8, padding: 8, alignItems: "center" }}>
             <Chip label={showPhoto ? tr("im2.hidePhoto") : tr("im2.showPhoto")} on={showPhoto} onPress={() => setShowPhoto(!showPhoto)} />
             <Chip label={"➕ " + tr("im2.changePage")} onPress={() => setAttachOpen("swap")} />
+            {sarvamOn() && photo ? <Chip label={busy ? tr("im2.reading") : "✨ " + tr("im2.readPage")} on={busy} onPress={() => { if (!busy && photo) void readPage(photo); }} /> : null}
             {showPhoto ? <Chip label={tr("im2.bigger")} onPress={() => setPhotoH(Math.min(560, photoH + 120))} /> : null}
             {showPhoto ? <Chip label={tr("im2.smaller")} onPress={() => setPhotoH(Math.max(140, photoH - 120))} /> : null}
           </View>
@@ -260,9 +272,32 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
         {info ? <Text style={{ fontSize: FONT.small, color: t.muted }}>{info}</Text> : null}
         <Row wrap={false}>
           <Field label={tr("im2.pageTop")} nativeID="pg-top" keyboardType="decimal-pad" value={page!.openingBalance === undefined ? "" : String(page!.openingBalance)} onChangeText={(v) => setPage((p) => p && ({ ...p, openingBalance: v.trim() === "" ? undefined : Number(v.replace(/,/g, "")) || 0 }))} />
-          <Field label={tr("im2.pageBottom")} nativeID="pg-bottom" keyboardType="decimal-pad" value={page!.balances?.length ? String(page!.balances[page!.balances.length - 1]!.balance) : ""} onChangeText={(v) => setPage((p) => p && ({ ...p, balances: v.trim() === "" ? [] : [{ afterRow: p.rows.length - 1, balance: Number(v.replace(/,/g, "")) || 0 }] }))} />
+          <Field label={tr("im2.pageBottom")} nativeID="pg-bottom" keyboardType="decimal-pad" value={(page!.balances ?? []).find((b) => b.afterRow === page!.rows.length - 1)?.balance?.toString() ?? ""} onChangeText={(v) => setPage((p) => p && ({ ...p, balances: [...(p.balances ?? []).filter((b) => b.afterRow !== p.rows.length - 1), ...(v.trim() === "" ? [] : [{ afterRow: p.rows.length - 1, balance: Number(v.replace(/,/g, "")) || 0 }])] }))} />
         </Row>
 
+        {busy ? <View style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 12, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1.5, borderColor: t.accent }}><ActivityIndicator /><Text style={{ fontSize: FONT.body, color: t.fg }} testID="reading">{tr("im2.reading")}</Text></View> : null}
+        {err ? <Text style={{ color: t.due, fontSize: FONT.body }}>{err}</Text> : null}
+        {prepared!.entries.some((e) => e.total > 0) ? (
+          <View style={{ borderRadius: 12, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface, overflow: "hidden" }} testID="stmt-preview">
+            <Text style={{ fontFamily: HEAD, fontSize: FONT.body, color: t.ink, padding: 10 }}>{tr("im2.preview")}</Text>
+            {(() => {
+              let bal = rec.opening;
+              return prepared!.entries.filter((e) => e.total > 0).map((e, k) => {
+                const type = e.draft.type; const minus = type === "payment" || type === "discount" || type === "return";
+                bal += minus ? -e.total : e.total;
+                const what = e.draft.lines.length ? e.draft.lines.map((l) => ctx.materials.find((m) => m.id === l.materialId)?.name ?? "?").join(", ") : tr(`type.${type}` as Key);
+                return (
+                  <View key={k} style={{ flexDirection: "row", gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderTopWidth: 1, borderColor: t.rule, backgroundColor: minus ? t.paidBg : "transparent" }}>
+                    <Text style={{ width: 62, fontSize: 12.5, color: t.muted }}>{e.draft.date.slice(8, 10)}-{e.draft.date.slice(5, 7)}</Text>
+                    <Text style={{ flex: 1, fontSize: 13.5, color: t.fg }} numberOfLines={1}>{what}</Text>
+                    <Text style={{ width: 84, textAlign: "right", fontSize: 13.5, fontWeight: "700", color: minus ? t.paid : t.ink }}>{minus ? "− " : ""}{rupee(e.total)}</Text>
+                    <Text style={{ width: 92, textAlign: "right", fontSize: 13.5, color: t.muted }}>{rupee(bal)}</Text>
+                  </View>
+                );
+              });
+            })()}
+          </View>
+        ) : null}
         <View style={{ padding: 12, gap: 6, borderRadius: 12, borderWidth: 2, borderColor: rec.ok ? t.paid : t.due, backgroundColor: t.surface }}>
           <Text style={{ fontSize: FONT.body, fontWeight: "700", color: rec.ok ? t.paid : t.due }}>{rec.ok ? tr("im.allMatch") : tr("im.mismatch")}</Text>
           {rec.checks.filter((c) => !c.ok).map((c, i) => <Text key={i} style={{ fontSize: FONT.small, color: t.due }}>{c.label === "total" ? tr("im.totalCheck", { w: formatINR(c.written), c: formatINR(c.computed) }) : tr("im.balanceCheck", { n: (c.afterRow ?? 0) + 1, w: formatINR(c.written), c: formatINR(c.computed) })}</Text>)}
@@ -291,6 +326,8 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
                 {items && <Field label={tr("im.item")} nativeID={`r${i}-item`} value={r.item ?? ""} onChangeText={(v) => upd(i, { item: v })} />}
                 <Field label={tr("im.amount")} nativeID={`r${i}-amt`} keyboardType="decimal-pad" value={r.amount === undefined ? "" : String(r.amount)} onChangeText={(v) => upd(i, { amount: v === "" ? undefined : Number(v.replace(/,/g, "")) || 0 })} />
               </Row>
+              <Field label={tr("im2.rowBal")} nativeID={`r${i}-bal`} keyboardType="decimal-pad" value={(page!.balances ?? []).find((b) => b.afterRow === i)?.balance?.toString() ?? ""}
+                onChangeText={(v) => setPage((pg) => pg && ({ ...pg, balances: [...(pg.balances ?? []).filter((b) => b.afterRow !== i), ...(v.trim() === "" ? [] : [{ afterRow: i, balance: Number(v.replace(/,/g, "")) || 0 }])].sort((a, b) => a.afterRow - b.afterRow) }))} />
               {items && <Field label={tr("im.site")} nativeID={`r${i}-site`} value={r.site ?? ""} onChangeText={(v) => upd(i, { site: v || undefined })} />}
               {kind === "payment" && <Row>{MODES.map((m) => <Chip key={m} label={tr(`mode.${m}` as Key)} on={r.mode === m} onPress={() => upd(i, { mode: m })} />)}</Row>}
 

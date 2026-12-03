@@ -1,9 +1,10 @@
 // Supabase Edge Function: "sarvam" — the shop owner's voice through Sarvam AI (speech-to-text, text-to-speech, chat).
 // Ops (JSON body {op, ...}):  stt {audio: base64, mime}  →  {text, lang}      tts {text, lang}  →  {audio: base64, mime}
 //                             chat {messages}  →  {text}                      ping  →  checks every model and says which work
+//                             ocr {image: base64, mime}  →  {result}  (Sarvam Document AI "extract": a customer's khata page → rows)
 // Secrets (Supabase → Edge Functions → Secrets):  SARVAM_API_KEY (required)
 //   optional: SARVAM_STT_MODEL (default saaras:v4), SARVAM_STT_MODE (saaras only, default codemix; transcribe = all in native script), SARVAM_STT_LANG (default unknown = detect), SARVAM_TTS_MODEL (default bulbul:v3), SARVAM_TTS_SPEAKER (default priya),
-//             SARVAM_CHAT_MODEL (default sarvam-105b), SARVAM_DAILY_CAP (calls per person per day, default 400)
+//             SARVAM_CHAT_MODEL (default sarvam-105b), SARVAM_OCR_LANG (default en-IN), SARVAM_OCR_MODE (basic | advanced), SARVAM_DAILY_CAP (calls per person per day, default 400)
 // Turn "Verify JWT" OFF for this function (it checks the signed-in owner itself). The key never reaches the phone. NOT YET DEPLOYED.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -52,6 +53,53 @@ async function tts(text: string, lang: string) {
   if (!audio) throw new Error("no audio returned");
   return { audio, mime: "audio/wav" };
 }
+// ───────── reading a customer's handwritten page (Sarvam Document AI, "extract" with a schema) ─────────
+const LEDGER_SCHEMA = {
+  type: "object",
+  properties: {
+    customer_name: { type: "string", description: "The customer's name written at the top of the page" },
+    opening_balance: { type: "number", description: "The balance written at the very top of the page (for example next to the name, or 'old balance'), in rupees, digits only. Null if none." },
+    rows: {
+      type: "array",
+      description: "EVERY line of the page from top to bottom, in order, including payments, transport lines and the 'Total' / 'Balance' lines. Skip crossed-out lines.",
+      items: {
+        type: "object",
+        properties: {
+          date: { type: "string", description: "The date written on this line exactly as written (for example 03/10, 18/11/26). Empty if the line has no date of its own." },
+          item: { type: "string", description: "The item or the word on the line: Waddi, Super, Sand, Khadi, Bricks, Block, Transport, online, cash, Total, Balance ..." },
+          quantity: { type: "number", description: "The quantity number (for example 25 from '25 Bag', 0.5 from '1/2 mtr'). Null if none." },
+          unit: { type: "string", description: "The unit written after the quantity: Bag, Butti, Mtr, Pic, Trip, KG, Lit, ML ... Empty if none." },
+          amount: { type: "number", description: "The amount in rupees on this line, digits only. For a Total or Balance line, the number written there." },
+          kind: { type: "string", enum: ["sale", "payment", "transport", "discount", "total", "balance"], description: "sale = goods given; payment = money received (paid / online / cash / ptm); transport = a transport or freight line; discount = 'minus' or a reduction; total or balance = a running total or balance line." },
+          note: { type: "string", description: "Any remark on the line, for example online, cash, PTM, GPay, bill number. Empty if none." },
+        },
+      },
+    },
+  },
+};
+async function ocr(image: string, mime: string) {
+  const bytes = b64ToBytes(image);
+  if (bytes.length > 12_000_000) throw new Error("image too large");
+  const ext = /png/.test(mime) ? "png" : /pdf/.test(mime) ? "pdf" : "jpg";
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: mime || "image/jpeg" }), `page.${ext}`);
+  form.append("schema", JSON.stringify(LEDGER_SCHEMA));
+  form.append("language", env("SARVAM_OCR_LANG", "en-IN"));
+  form.append("output_format", "json");
+  form.append("mode", env("SARVAM_OCR_MODE", "basic"));
+  const job = await sv("/doc-ai/v1/job/extract", { method: "POST", body: form });
+  const id = job?.job_id; if (!id) throw new Error("no job id");
+  const deadline = Date.now() + 110_000;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const st = await sv(`/doc-ai/v1/job/${id}/status`, { method: "GET" });
+    if (["completed", "partially_completed"].includes(st?.status)) break;
+    if (["failed", "rejected"].includes(st?.status)) throw new Error(`page could not be read (${st.status})`);
+    if (Date.now() > deadline) throw new Error("reading the page took too long");
+  }
+  const res = await sv(`/doc-ai/v1/job/${id}/results`, { method: "GET" });
+  return { result: res?.result ?? null, annotations: res?.annotations ?? null };
+}
 async function chat(messages: { role: string; content: string }[]) {
   const r = await sv("/v1/chat/completions", {
     method: "POST", headers: { "content-type": "application/json" },
@@ -88,6 +136,7 @@ Deno.serve(async (req) => {
 
     if (op === "stt") { if (typeof body.audio !== "string") return json({ error: "bad audio" }, 400); return json(await stt(body.audio, String(body.mime ?? ""), body.keyterms)); }
     if (op === "tts") { if (typeof body.text !== "string" || !body.text.trim() || body.text.length > 1500) return json({ error: "bad text" }, 400); return json(await tts(body.text, String(body.lang ?? "en"))); }
+    if (op === "ocr") { if (typeof body.image !== "string") return json({ error: "bad image" }, 400); return json(await ocr(body.image, String(body.mime ?? ""))); }
     if (op === "chat") { if (!Array.isArray(body.messages)) return json({ error: "bad messages" }, 400); return json(await chat(body.messages)); }
     return json({ error: "unknown op" }, 400);
   } catch (e) {

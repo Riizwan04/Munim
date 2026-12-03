@@ -34,3 +34,5 @@ export * from "./voiceLang";
 export * from "./keyterms";
 export * from "./wav";
 export * from "./collections";
+export * from "./qty";
+export * from "./ocrPage";
