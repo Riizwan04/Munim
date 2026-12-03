@@ -9,7 +9,7 @@ import { FONT, HEAD, useTheme } from "./theme";
 import { Tag } from "./Logo";
 import { Btn, Chip, Field, Row, Section } from "./ui";
 import { useConversation, type Orb } from "./voice/useConversation";
-import { sarvamStatus } from "./voice/sarvam";
+import { sarvamStatus, unlockAudio } from "./voice/sarvam";
 
 const VOICE_LANGS = LANGS.filter((l) => l.k !== "mr"); // Marathi speech comes later
 const toSpeak = (l: string): SpeakLang => (l === "en" ? "en" : "hi");
@@ -27,7 +27,7 @@ export function Talk({ businessId, onClose, onType, onManual, onAction, currentP
   const started = useRef(false);
   const spokenParty = st.view.unknownParty;
   useEffect(() => { if (spokenParty) setNp((p) => (p.name ? p : { ...p, name: romanizeName(spokenParty) })); }, [spokenParty]); // an unknown name is offered in English letters
-  useEffect(() => { if (!started.current) { started.current = true; void c.begin(initial); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!started.current) { started.current = true; unlockAudio(); void c.begin(initial); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the orb pulses while Munim speaks or listens
   const pulse = useRef(new Animated.Value(1)).current;
@@ -60,7 +60,7 @@ export function Talk({ businessId, onClose, onType, onManual, onAction, currentP
         <View style={{ alignItems: "center", gap: 10, paddingVertical: 14 }}>
           <View style={{ width: 150, height: 150, alignItems: "center", justifyContent: "center" }}>
             {[0, 700, 1400].map((d) => <Ripple key={d} delay={d} color={orbColor[st.orb]} active={st.orb === "listening" || st.orb === "speaking"} />)}
-            <Pressable onPress={() => void c.tapMic()} accessibilityRole="button" accessibilityLabel={tr("talk.tapMic")} testID="orb">
+            <Pressable onPress={() => { unlockAudio(); void c.tapMic(); }} accessibilityRole="button" accessibilityLabel={tr("talk.tapMic")} testID="orb">
               <Animated.View style={{ width: 118, height: 118, borderRadius: 59, backgroundColor: orbColor[st.orb], alignItems: "center", justifyContent: "center", transform: [{ scale: pulse }], opacity: st.orb === "idle" ? 0.88 : 1, borderWidth: 4, borderColor: t.bg, shadowColor: orbColor[st.orb], shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 8 }}>
                 {st.orb === "loading" ? <ActivityIndicator color="#fff" /> : <Text style={{ fontSize: 50 }}>{st.orb === "listening" ? "🎙" : st.orb === "speaking" ? "🔊" : st.orb === "thinking" ? "…" : "🎤"}</Text>}
               </Animated.View>

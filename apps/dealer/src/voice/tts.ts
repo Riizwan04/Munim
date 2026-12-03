@@ -1,13 +1,20 @@
 import * as Speech from "expo-speech";
 import type { SpeakLang } from "@munim/ledger-core";
-import { pauseSarvam, sarvamSpeak, sarvamUsable, stopSarvamSpeech } from "./sarvam";
+import { noteSarvamError, sarvamOn, sarvamSpeak, sarvamUsable, stopSarvamSpeech } from "./sarvam";
+
+/** With Sarvam on, only Sarvam speaks (one voice, always the same). The phone voice is used only if this is set to 1: EXPO_PUBLIC_PHONE_VOICE_FALLBACK. */
+const PHONE_FALLBACK = process.env.EXPO_PUBLIC_PHONE_VOICE_FALLBACK === "1";
 
 /** Munim's voice: the phone's own text-to-speech (free). Hindi/English/Marathi depend on the voices installed on the phone. */
 const LOCALE: Record<SpeakLang, string> = { en: "en-IN", hi: "hi-IN", mr: "mr-IN" };
 
 /** Speaks one line and returns when it is finished (or stopped, or failed: it never hangs). */
 export async function speak(text: string, lang: SpeakLang): Promise<void> {
-  if (text.trim() && sarvamUsable()) { try { await sarvamSpeak(text, lang); return; } catch (e: any) { pauseSarvam(String(e?.message ?? e)); } } // Sarvam first; the phone voice when it cannot
+  if (text.trim() && sarvamUsable()) {
+    try { await sarvamSpeak(text, lang); return; }
+    catch (e: any) { noteSarvamError(String(e?.message ?? e)); if (!PHONE_FALLBACK) return; } // the reason is shown on the assistant screen; the words are on screen too
+  }
+  if (sarvamOn() && !PHONE_FALLBACK) return;
   return speakOnPhone(text, lang);
 }
 function speakOnPhone(text: string, lang: SpeakLang): Promise<void> {

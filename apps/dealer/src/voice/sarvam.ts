@@ -19,7 +19,10 @@ export const pauseSarvam = (reason = "error", ms?: number) => {
   pausedUntil = Date.now() + wait; lastError = reason.slice(0, 120);
 };
 /** What is listening and speaking right now (shown small on the assistant screen, so a silent fallback is never hidden). */
-export const sarvamStatus = () => (!sarvamOn() ? "" : Date.now() < pausedUntil ? `Phone voice (Sarvam paused: ${lastError})` : "Sarvam voice");
+let lastErrorAt = 0;
+/** A Sarvam call failed (shown on screen; Sarvam keeps being tried for the next sentence). */
+export const noteSarvamError = (reason: string) => { lastError = reason.slice(0, 140); lastErrorAt = Date.now(); };
+export const sarvamStatus = () => (!sarvamOn() ? "" : Date.now() < pausedUntil ? `Phone voice (Sarvam paused: ${lastError})` : lastError && Date.now() - lastErrorAt < 120_000 ? `Sarvam voice · last problem: ${lastError}` : "Sarvam voice");
 
 const CALL_TIMEOUT = 12000;
 /** The shop's own words (units, items, people): sent with every recording so Saaras v4 expects them. Set when the conversation starts. */
@@ -84,6 +87,13 @@ export function sarvamListen(_lang: SpeakLang): Listener & { lang?: SpeakLang } 
 
 // ───────── speaking ─────────
 let current: HTMLAudioElement | null = null;
+let player: HTMLAudioElement | null = null;
+const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+/** Call from a tap: browsers (iPhone Safari above all) only let sound play later if one sound was started by a tap. Also wakes the audio engine. */
+export function unlockAudio() {
+  if (!sarvamOn()) return;
+  try { player ??= new Audio(); player.src = SILENT; void player.play().catch(() => undefined); } catch { /* no audio */ }
+}
 const cache = new Map<string, string>();   // the same phrase is bought once (greetings, "Saved")
 export const stopSarvamSpeech = () => { try { current?.pause(); } catch { /* */ } current = null; };
 
@@ -94,15 +104,15 @@ export async function sarvamSpeak(text: string, lang: SpeakLang): Promise<void> 
   if (!b64) {
     let r: { audio: string };
     try { r = await call<{ audio: string }>({ op: "tts", text, lang }); }
-    catch (e: any) { if (/cap|429|402|credit|not signed|not configured/i.test(String(e?.message))) throw e; r = await call<{ audio: string }>({ op: "tts", text, lang }); } // one quick retry for a blip: the voice should not change in the middle of a conversation
+    catch (e: any) { const m = String(e?.message); if (/cap|402|credit|not signed|not configured/i.test(m)) throw e; if (/429/.test(m)) await new Promise((res) => setTimeout(res, 1000)); r = await call<{ audio: string }>({ op: "tts", text, lang }); } // one quick retry for a blip: the voice should not change in the middle of a conversation
     b64 = r.audio; if (cache.size > 60) cache.clear(); cache.set(key, b64);
   }
   await new Promise<void>((resolve, reject) => {
-    const a = new Audio(`data:audio/wav;base64,${b64}`); current = a;
+    const a = (player ??= new Audio()); a.src = `data:audio/wav;base64,${b64}`; current = a;
     const guard = setTimeout(resolve, Math.max(6000, text.length * 200));
     a.onended = () => { clearTimeout(guard); resolve(); };
     a.onerror = () => { clearTimeout(guard); reject(new Error("playback")); };
-    a.play().catch((e) => { clearTimeout(guard); reject(e); });
+    a.play().catch((e) => { clearTimeout(guard); reject(new Error(`audio blocked: ${e?.name ?? e}`)); });
   });
 }
 

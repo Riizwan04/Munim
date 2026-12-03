@@ -46,9 +46,10 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
     // On screen: short English text. The full read-back is spoken and shown on the entry card, so it is not repeated here.
     const caption = out.say.filter((s) => !s.key.startsWith("v.read")).map((s) => renderSay(s, "en", tEn, false)).filter(Boolean).join(" ");
     patch({ view: out.view, lang: out.lang, ...(out.say.length ? { caption, orb: "speaking" } : {}) });
-    for (const s of out.say) {
+    // everything said in one go is ONE speech request (fewer calls: faster, steadier, cheaper)
+    if (out.say.length) {
       if (tok !== token.current) return;
-      await speak(renderSay(s, out.lang, (k, v) => translate(out.lang, k as Key, v)), out.lang);
+      await speak(out.say.map((s) => renderSay(s, out.lang, (k, v) => translate(out.lang, k as Key, v))).filter(Boolean).join(" "), out.lang);
     }
     if (tok !== token.current) return;
     if (out.action?.kind === "ask") { // a free question: the AI reader picks read-only tools, they run on this phone's copy of the owner's data
