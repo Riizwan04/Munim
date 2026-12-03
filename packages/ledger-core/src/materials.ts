@@ -1,3 +1,4 @@
+import { sameWord, skeleton } from "./phonetic";
 /**
  * Matching spoken item names to the shop's items.
  * - Brands are separate items under a category (Cement → Waddi / JSW / Super).
@@ -41,6 +42,16 @@ export function matchMaterial(term: string, materials: MaterialRef[]): MaterialM
   });
   if (loose.length === 1) return { kind: "match", material: loose[0]! };
   if (loose.length > 1) return { kind: "ambiguous", options: loose, reason: "name" };
+  // spelled differently but sounding the same: "wadi" / "waddi" / "wasi" (same consonants, same first letter)
+  const same0 = (a: string, b: string) => a === b || sameWord(a, b) || (a[0] === b[0] && skeleton(a).length >= 2 && skeleton(a) === skeleton(b));
+  const strip = (x: string) => (x.length > 3 ? x.replace(/[sz]$/, "") : x); // "sandz", "briks", "blokz": the book's habit of an extra s / z at the end
+  const sounds = (a: string, b: string) => same0(a, b) || same0(strip(a), strip(b));
+  const soft = materials.filter((m) => {
+    const hay = norm(`${m.name} ${m.category ?? ""} ${m.localNames.join(" ")}`).split(" ");
+    return words.every((w) => hay.some((h) => sounds(w, h)));
+  });
+  if (soft.length === 1) return { kind: "match", material: soft[0]! };
+  if (soft.length > 1) return { kind: "ambiguous", options: soft, reason: "name" };
   return { kind: "none" };
 }
 

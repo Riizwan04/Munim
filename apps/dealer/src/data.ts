@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { HAS_LINES, romanizeName, partyStats, getPreset, partyBalance, entryEffect, pendingAsEntries, type Entry, type EntryPayload, type MaterialRef, type PartyRef, type PartyKind, type EntryType, type PublicStatementPayload, type PublicError, isPublicError } from "@munim/ledger-core";
+import { HAS_LINES, normalizeUnit, romanizeName, partyStats, getPreset, partyBalance, entryEffect, pendingAsEntries, type Entry, type EntryPayload, type MaterialRef, type PartyRef, type PartyKind, type EntryType, type PublicStatementPayload, type PublicError, isPublicError } from "@munim/ledger-core";
 import { Platform } from "react-native";
 import { localToday } from "./dates";
 import { getItems } from "./offline/outbox";
@@ -197,7 +197,7 @@ export async function loadMaterialsFull(): Promise<MaterialFull[]> {
   return (r.data ?? []).map((m) => ({ id: m.id, name: m.name, category: m.category, units: m.units, localNames: m.local_names ?? [] }));
 }
 export const saveMaterial = async (businessId: string, m: { id?: string; name: string; category: string; units: string[]; localNames: string[] }) => {
-  const row = { name: romanizeName(m.name), category: m.category ? romanizeName(m.category) : null, units: m.units, local_names: m.localNames };
+  const row = { name: romanizeName(m.name), category: m.category ? romanizeName(m.category) : null, units: [...new Set(m.units.map((u) => normalizeUnit(u)))], local_names: m.localNames }; // always the lower-case unit the entry check expects ("Bag" → "bag")
   if (m.id) must(await supabase.from("materials").update(row).eq("id", m.id).select("id"));
   else must(await supabase.from("materials").insert({ ...row, business_id: businessId }).select("id"));
 };
