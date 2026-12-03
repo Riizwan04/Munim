@@ -42,6 +42,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
   const [skipDup, setSkipDup] = useState(true);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);   // which row of the page is open for editing
   const [progress, setProgress] = useState({ i: 0, n: 0 });
   const [result, setResult] = useState<{ ok: number; failedAt?: number; error?: string }>({ ok: 0 });
 
@@ -118,7 +119,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
   }
   async function pickCsv() { const f = await pickWebFile(".csv,.tsv,.txt,text/csv,text/plain"); if (f) readTable(await f.text()); }
   const addRow = () => setPage((p) => p && ({ ...p, rows: [...p.rows, { date: p.rows[p.rows.length - 1]?.date, kind: p.rows[p.rows.length - 1]?.kind }] }));
-  const delRow = (i: number) => setPage((p) => p && ({ ...p, rows: p.rows.length > 1 ? p.rows.filter((_, j) => j !== i) : p.rows }));
+  const delRow = (i: number) => { setEditing(null); setPage((p) => p && ({ ...p, rows: p.rows.length > 1 ? p.rows.filter((_, j) => j !== i) : p.rows })) };
   async function createItem(i: number, name: string) {
     try { await saveMaterial(businessId, { name, category: "", units: [page?.rows[i]?.unit?.trim() || "nos"], localNames: [] }); setCtx(await loadImportContext(party?.id ?? "00000000-0000-0000-0000-000000000000")); upd(i, { item: name }); }
     catch (e: any) { setErr(fe(e)); }
@@ -247,64 +248,8 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
   const rowIssue = (i: number) => rec.rowIssues.some((x) => x.row === i);
   const dupRows = new Set(prepared!.entries.filter((e) => e.duplicate).flatMap((e) => e.rows));
   const canImport = prepared!.ready && toImport.length > 0;
-  return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>{head}
-      {photo ? (
-        <View style={{ borderBottomWidth: 2, borderColor: t.ink, backgroundColor: t.surface }} testID="photo-pane">
-          <View style={{ flexDirection: "row", gap: 8, padding: 8, alignItems: "center" }}>
-            <Chip label={showPhoto ? tr("im2.hidePhoto") : tr("im2.showPhoto")} on={showPhoto} onPress={() => setShowPhoto(!showPhoto)} />
-            <Chip label={"➕ " + tr("im2.changePage")} onPress={() => setAttachOpen("swap")} />
-            {sarvamOn() && photo ? <Chip label={busy ? tr("im2.reading") : "✨ " + tr("im2.readPage")} on={busy} onPress={() => { if (!busy && photo) void readPage(photo); }} /> : null}
-            {showPhoto ? <Chip label={tr("im2.bigger")} onPress={() => setPhotoH(Math.min(560, photoH + 120))} /> : null}
-            {showPhoto ? <Chip label={tr("im2.smaller")} onPress={() => setPhotoH(Math.max(140, photoH - 120))} /> : null}
-          </View>
-          {showPhoto ? (
-            <View style={{ height: photoH, backgroundColor: "#00000012" }}>
-              {photo.kind === "pdf"
-                ? (Platform.OS === "web" ? createElement("iframe", { src: photo.uri, style: { width: "100%", height: "100%", border: 0 }, title: "page" }) : <Pressable onPress={() => Linking.openURL(photo.uri)}><Text style={{ padding: 16, color: t.accent }}>{tr("im2.openPdf")}</Text></Pressable>)
-                : <ScrollView nestedScrollEnabled contentContainerStyle={{ alignItems: "center" }}><Image testID="photo-img" source={{ uri: photo.uri }} style={{ width: "100%", height: photoH * 1.8 }} resizeMode="contain" /></ScrollView>}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-      <ScrollView contentContainerStyle={body} keyboardShouldPersistTaps="handled">
-        <Text style={{ fontFamily: HEAD, fontSize: FONT.title - 4, color: t.fg }}>{party?.name ?? newParty?.name} · {tr("im.review")}</Text>
-        {info ? <Text style={{ fontSize: FONT.small, color: t.muted }}>{info}</Text> : null}
-        <Row wrap={false}>
-          <Field label={tr("im2.pageTop")} nativeID="pg-top" keyboardType="decimal-pad" value={page!.openingBalance === undefined ? "" : String(page!.openingBalance)} onChangeText={(v) => setPage((p) => p && ({ ...p, openingBalance: v.trim() === "" ? undefined : Number(v.replace(/,/g, "")) || 0 }))} />
-          <Field label={tr("im2.pageBottom")} nativeID="pg-bottom" keyboardType="decimal-pad" value={(page!.balances ?? []).find((b) => b.afterRow === page!.rows.length - 1)?.balance?.toString() ?? ""} onChangeText={(v) => setPage((p) => p && ({ ...p, balances: [...(p.balances ?? []).filter((b) => b.afterRow !== p.rows.length - 1), ...(v.trim() === "" ? [] : [{ afterRow: p.rows.length - 1, balance: Number(v.replace(/,/g, "")) || 0 }])] }))} />
-        </Row>
-
-        {busy ? <View style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 12, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1.5, borderColor: t.accent }}><ActivityIndicator /><Text style={{ fontSize: FONT.body, color: t.fg }} testID="reading">{tr("im2.reading")}</Text></View> : null}
-        {err ? <Text style={{ color: t.due, fontSize: FONT.body }}>{err}</Text> : null}
-        {prepared!.entries.some((e) => e.total > 0) ? (
-          <View style={{ borderRadius: 12, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface, overflow: "hidden" }} testID="stmt-preview">
-            <Text style={{ fontFamily: HEAD, fontSize: FONT.body, color: t.ink, padding: 10 }}>{tr("im2.preview")}</Text>
-            {(() => {
-              let bal = rec.opening;
-              return prepared!.entries.filter((e) => e.total > 0).map((e, k) => {
-                const type = e.draft.type; const minus = type === "payment" || type === "discount" || type === "return";
-                bal += minus ? -e.total : e.total;
-                const what = e.draft.lines.length ? e.draft.lines.map((l) => ctx.materials.find((m) => m.id === l.materialId)?.name ?? "?").join(", ") : tr(`type.${type}` as Key);
-                return (
-                  <View key={k} style={{ flexDirection: "row", gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderTopWidth: 1, borderColor: t.rule, backgroundColor: minus ? t.paidBg : "transparent" }}>
-                    <Text style={{ width: 62, fontSize: 12.5, color: t.muted }}>{e.draft.date.slice(8, 10)}-{e.draft.date.slice(5, 7)}</Text>
-                    <Text style={{ flex: 1, fontSize: 13.5, color: t.fg }} numberOfLines={1}>{what}</Text>
-                    <Text style={{ width: 84, textAlign: "right", fontSize: 13.5, fontWeight: "700", color: minus ? t.paid : t.ink }}>{minus ? "− " : ""}{rupee(e.total)}</Text>
-                    <Text style={{ width: 92, textAlign: "right", fontSize: 13.5, color: t.muted }}>{rupee(bal)}</Text>
-                  </View>
-                );
-              });
-            })()}
-          </View>
-        ) : null}
-        <View style={{ padding: 12, gap: 6, borderRadius: 12, borderWidth: 2, borderColor: rec.ok ? t.paid : t.due, backgroundColor: t.surface }}>
-          <Text style={{ fontSize: FONT.body, fontWeight: "700", color: rec.ok ? t.paid : t.due }}>{rec.ok ? tr("im.allMatch") : tr("im.mismatch")}</Text>
-          {rec.checks.filter((c) => !c.ok).map((c, i) => <Text key={i} style={{ fontSize: FONT.small, color: t.due }}>{c.label === "total" ? tr("im.totalCheck", { w: formatINR(c.written), c: formatINR(c.computed) }) : tr("im.balanceCheck", { n: (c.afterRow ?? 0) + 1, w: formatINR(c.written), c: formatINR(c.computed) })}</Text>)}
-          <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("im.opening", { v: rupee(rec.opening) })}</Text>
-        </View>
-
-        {page!.rows.map((r, i) => {
+  const editorCard = (i: number) => {
+    const r = page!.rows[i]!;
           const probs = rowProblems(i);
           const bad = probs.some((p) => p.code !== "amount-drift") || rowIssue(i);
           const kind = r.kind ?? (r.item ? "sale" : r.mode ? "payment" : "sale");
@@ -340,11 +285,91 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
                   {p.code === "amount-drift" && <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("im.pDrift", { w: formatINR(p.written), c: formatINR(p.computed) })}</Text>}
                 </View>
               ))}
+              <Row wrap={false}><Btn label={tr("im2.rowDone")} onPress={() => setEditing(null)} /></Row>
             </View>
           );
-        })}
+  };
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg }}>{head}
+      {photo ? (
+        <View style={{ borderBottomWidth: 2, borderColor: t.ink, backgroundColor: t.surface }} testID="photo-pane">
+          <View style={{ flexDirection: "row", gap: 8, padding: 8, alignItems: "center" }}>
+            <Chip label={showPhoto ? tr("im2.hidePhoto") : tr("im2.showPhoto")} on={showPhoto} onPress={() => setShowPhoto(!showPhoto)} />
+            <Chip label={"➕ " + tr("im2.changePage")} onPress={() => setAttachOpen("swap")} />
+            {sarvamOn() && photo ? <Chip label={busy ? tr("im2.reading") : "✨ " + tr("im2.readPage")} on={busy} onPress={() => { if (!busy && photo) void readPage(photo); }} /> : null}
+            {showPhoto ? <Chip label={tr("im2.bigger")} onPress={() => setPhotoH(Math.min(560, photoH + 120))} /> : null}
+            {showPhoto ? <Chip label={tr("im2.smaller")} onPress={() => setPhotoH(Math.max(140, photoH - 120))} /> : null}
+          </View>
+          {showPhoto ? (
+            <View style={{ height: photoH, backgroundColor: "#00000012" }}>
+              {photo.kind === "pdf"
+                ? (Platform.OS === "web" ? createElement("iframe", { src: photo.uri, style: { width: "100%", height: "100%", border: 0 }, title: "page" }) : <Pressable onPress={() => Linking.openURL(photo.uri)}><Text style={{ padding: 16, color: t.accent }}>{tr("im2.openPdf")}</Text></Pressable>)
+                : <ScrollView nestedScrollEnabled contentContainerStyle={{ alignItems: "center" }}><Image testID="photo-img" source={{ uri: photo.uri }} style={{ width: "100%", height: photoH * 1.8 }} resizeMode="contain" /></ScrollView>}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      <ScrollView contentContainerStyle={body} keyboardShouldPersistTaps="handled">
+        <Text style={{ fontFamily: HEAD, fontSize: FONT.title - 4, color: t.fg }}>{party?.name ?? newParty?.name} · {tr("im.review")}</Text>
+        {info ? <Text style={{ fontSize: FONT.small, color: t.muted }}>{info}</Text> : null}
+        <Row wrap={false}>
+          <Field label={tr("im2.pageTop")} nativeID="pg-top" keyboardType="decimal-pad" value={page!.openingBalance === undefined ? "" : String(page!.openingBalance)} onChangeText={(v) => setPage((p) => p && ({ ...p, openingBalance: v.trim() === "" ? undefined : Number(v.replace(/,/g, "")) || 0 }))} />
+          <Field label={tr("im2.pageBottom")} nativeID="pg-bottom" keyboardType="decimal-pad" value={(page!.balances ?? []).find((b) => b.afterRow === page!.rows.length - 1)?.balance?.toString() ?? ""} onChangeText={(v) => setPage((p) => p && ({ ...p, balances: [...(p.balances ?? []).filter((b) => b.afterRow !== p.rows.length - 1), ...(v.trim() === "" ? [] : [{ afterRow: p.rows.length - 1, balance: Number(v.replace(/,/g, "")) || 0 }])] }))} />
+        </Row>
 
-        <Row wrap={false}><Btn kind="ghost" label={tr("im2.addRow")} onPress={addRow} /></Row>
+        {busy ? <View style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 12, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1.5, borderColor: t.accent }}><ActivityIndicator /><Text style={{ fontSize: FONT.body, color: t.fg }} testID="reading">{tr("im2.reading")}</Text></View> : null}
+        {err ? <Text style={{ color: t.due, fontSize: FONT.body }}>{err}</Text> : null}
+        <View style={{ padding: 12, gap: 6, borderRadius: 12, borderWidth: 2, borderColor: rec.ok ? t.paid : t.due, backgroundColor: t.surface }}>
+          <Text style={{ fontSize: FONT.body, fontWeight: "700", color: rec.ok ? t.paid : t.due }}>{rec.ok ? tr("im.allMatch") : tr("im.mismatch")}</Text>
+          {rec.checks.filter((c) => !c.ok).map((c, i) => <Text key={i} style={{ fontSize: FONT.small, color: t.due }}>{c.label === "total" ? tr("im.totalCheck", { w: formatINR(c.written), c: formatINR(c.computed) }) : tr("im.balanceCheck", { n: (c.afterRow ?? 0) + 1, w: formatINR(c.written), c: formatINR(c.computed) })}</Text>)}
+          <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("im.opening", { v: rupee(rec.opening) })}</Text>
+        </View>
+
+        {/* ───── the page as a statement: one line per row, Edit next to each ───── */}
+        {(() => {
+          const badRows = page!.rows.map((_, i) => i).filter((i) => rowProblems(i).some((p) => p.code !== "amount-drift") || rowIssue(i));
+          return badRows.length ? (
+            <View style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 10, borderRadius: 12, borderWidth: 1.5, borderColor: t.due, backgroundColor: t.surface }}>
+              <Text style={{ flex: 1, fontSize: FONT.small, color: t.due, fontWeight: "700" }} testID="need-look">⚠ {tr("im2.needLook", { n: badRows.length })}</Text>
+              <Pressable onPress={() => setEditing(badRows[0]!)} accessibilityRole="button"><Text style={{ fontSize: FONT.small, color: t.accent, fontWeight: "800" }}>{tr("im2.showFirst")}</Text></Pressable>
+            </View>
+          ) : null;
+        })()}
+        <View style={{ borderRadius: 14, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, overflow: "hidden" }} testID="stmt-list">
+          <View style={{ padding: 12 }}>
+            <Text style={{ fontSize: 13, color: t.muted }}>{tr("im2.stOpening")}</Text>
+            <Text style={{ fontFamily: HEAD, fontSize: FONT.title - 2, color: t.ink }}>{rupee(rec.opening)}</Text>
+          </View>
+          {page!.rows.map((r, i) => {
+            const probs = rowProblems(i); const bad = probs.some((p) => p.code !== "amount-drift") || rowIssue(i);
+            const kind = r.kind ?? (r.item ? "sale" : r.mode ? "payment" : "sale");
+            const minus = kind === "payment" || kind === "discount" || kind === "return";
+            const nn = (n: number) => String(Math.round(n * 100) / 100);
+            const rate = r.rate ?? (r.qty && r.amount !== undefined ? r.amount / r.qty : undefined);
+            const amt = r.amount ?? (r.qty && rate !== undefined ? r.qty * rate : undefined);
+            const text = kind === "sale" || kind === "return" ? `${r.item?.trim() || "?"}${r.qty !== undefined ? ` ${nn(r.qty)} ${r.unit ?? ""}` : ""}${rate !== undefined ? ` × ₹${nn(rate)}` : ""}` : `${tr(`type.${kind}` as Key)}${kind === "payment" ? ` (${r.mode ? tr(`mode.${r.mode}` as Key) : "?"})` : ""}`;
+            const d = (r.date ?? "").match(/^\d{4}-(\d{2})-(\d{2})$/) ? `${r.date!.slice(8, 10)}-${r.date!.slice(5, 7)}` : r.date ?? "";
+            return (
+              <View key={i}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderColor: bad ? t.due : t.rule, backgroundColor: minus ? t.paidBg : dupRows.has(i) ? t.rule : "transparent" }} testID={`row-${i}`}>
+                  <Text style={{ width: 56, fontSize: 13, color: t.muted }}>{d}</Text>
+                  <Text style={{ flex: 1, fontSize: FONT.body, color: minus ? t.paid : t.ink, fontWeight: minus ? "700" : "400" }} numberOfLines={2}>{bad ? "⚠ " : ""}{text}{dupRows.has(i) ? ` · ${tr("im.dup")}` : ""}</Text>
+                  <Text style={{ width: 88, textAlign: "right", fontSize: FONT.body, fontWeight: "700", color: minus ? t.paid : t.ink }}>{amt === undefined ? "—" : `${minus ? "− " : ""}${nn(amt)}`}</Text>
+                  <Pressable onPress={() => setEditing(editing === i ? null : i)} accessibilityRole="button" testID={`edit-${i}`} style={{ minHeight: 36, paddingHorizontal: 12, justifyContent: "center", borderRadius: 18, borderWidth: 1.5, borderColor: t.accent, backgroundColor: editing === i ? t.accent : "transparent" }}>
+                    <Text style={{ fontSize: 13, fontWeight: "800", color: editing === i ? t.accentFg : t.accent }}>{tr("detail.edit")}</Text>
+                  </Pressable>
+                </View>
+                {editing === i ? <View style={{ padding: 8 }}>{editorCard(i)}</View> : null}
+              </View>
+            );
+          })}
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 12, borderTopWidth: 2, borderColor: t.ink }}>
+            <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 1, color: t.ink }}>{tr("im2.stTotal")}</Text>
+            <Text style={{ fontFamily: HEAD, fontSize: FONT.title - 2, color: t.due }} testID="stmt-total">{rupee(rec.computedTotal)}</Text>
+          </View>
+        </View>
+
+        <Row wrap={false}><Btn kind="ghost" label={tr("im2.addRow")} onPress={() => { const n = page!.rows.length; addRow(); setEditing(n); }} /></Row>
         {prepared!.entries.some((e) => e.duplicate) && (
           <Pressable onPress={() => setSkipDup(!skipDup)} accessibilityRole="checkbox" accessibilityState={{ checked: skipDup }} style={{ flexDirection: "row", gap: 12, alignItems: "center", minHeight: 48 }}>
             <View style={{ width: 28, height: 28, borderRadius: 7, borderWidth: 3, borderColor: skipDup ? t.paid : t.line, backgroundColor: skipDup ? t.paid : "transparent", alignItems: "center", justifyContent: "center" }}>{skipDup ? <Text style={{ color: "#fff", fontWeight: "700" }}>✓</Text> : null}</View>
