@@ -13,7 +13,11 @@ let pausedUntil = 0;
 let lastError = "";
 export const sarvamUsable = () => sarvamOn() && Date.now() >= pausedUntil;
 /** Sarvam could not do something: the free phone voice takes over for a few minutes. The reason is shown on the assistant screen. */
-export const pauseSarvam = (reason = "error", ms = 5 * 60_000) => { pausedUntil = Date.now() + ms; lastError = reason.slice(0, 120); };
+export const pauseSarvam = (reason = "error", ms?: number) => {
+  // a slow or failed call is usually a blip: pause for a minute only. The daily cap is different: stay on the phone voice for an hour.
+  const wait = ms ?? (/cap|429|402|credit|insufficient/i.test(reason) ? 60 * 60_000 : 60_000);
+  pausedUntil = Date.now() + wait; lastError = reason.slice(0, 120);
+};
 /** What is listening and speaking right now (shown small on the assistant screen, so a silent fallback is never hidden). */
 export const sarvamStatus = () => (!sarvamOn() ? "" : Date.now() < pausedUntil ? `Phone voice (Sarvam paused: ${lastError})` : "Sarvam voice");
 
@@ -88,7 +92,9 @@ export async function sarvamSpeak(text: string, lang: SpeakLang): Promise<void> 
   const key = `${lang}|${text}`;
   let b64 = cache.get(key);
   if (!b64) {
-    const r = await call<{ audio: string }>({ op: "tts", text, lang });
+    let r: { audio: string };
+    try { r = await call<{ audio: string }>({ op: "tts", text, lang }); }
+    catch (e: any) { if (/cap|429|402|credit|not signed|not configured/i.test(String(e?.message))) throw e; r = await call<{ audio: string }>({ op: "tts", text, lang }); } // one quick retry for a blip: the voice should not change in the middle of a conversation
     b64 = r.audio; if (cache.size > 60) cache.clear(); cache.set(key, b64);
   }
   await new Promise<void>((resolve, reject) => {
