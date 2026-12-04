@@ -23,16 +23,18 @@ describe("staff: daily wage, advances and the month-end", () => {
   });
   it("default cut takes back this month's advance only", () => { expect(settle(person(), "2026-11")).toMatchObject({ cut: R(5000), net: R(14600), advanceAfter: R(30000) }); });
   it("a cut can never exceed what was earned", () => { expect(settle(person(), "2026-11", R(99999))).toMatchObject({ cut: R(19600), net: 0 }); });
-  it("the running balance agrees with the settlement after the net is paid", () => {
-    const paid = person({ payments: [...person().payments, { id: "p2", date: "2026-11-30", amount: R(12600), kind: "salary", mode: "upi", status: "active" }] });
-    expect(advanceOutstanding(paid, "2026-11-30")).toBe(R(28000));
+  it("marking days worked does not touch the advance; only the settled cut does (even in the next month)", () => {
+    expect(advanceOutstanding(person())).toBe(R(35000));
+    const done = person({ cuts: [{ month: "2026-11", cut: R(7000) }] });
+    expect(advanceOutstanding(done)).toBe(R(28000));
+    expect(advanceOutstanding(done, "2026-10-31")).toBe(R(30000));
+    expect(settle(person({ cuts: [{ month: "2026-11", cut: R(7000) }] }), "2026-12").advanceBefore).toBe(R(28000));
   });
   it("cancelled rows count for nothing; months step correctly", () => {
     const c = person({ payments: [{ id: "p", date: "2026-11-10", amount: R(5000), kind: "advance", mode: "cash", status: "cancelled" }] });
     expect(monthSummary(c, "2026-11").advances).toBe(0); expect(addMonths("2026-12", 1)).toBe("2027-01"); expect(addMonths("2026-01", -1)).toBe("2025-12");
   });
-  it("an advance returned by the person reduces it; money owed to him shows negative", () => {
-    expect(advanceOutstanding(person({ openingAdvance: 0, attendance: [{ id: "a", date: "2026-11-01", days: 10, wage: R(700), status: "active" }], payments: [] }))).toBe(-R(7000));
+  it("an advance returned by the person reduces it", () => {
     expect(advanceOutstanding(person({ payments: [{ id: "r", date: "2026-11-02", amount: R(1000), kind: "returned", mode: "cash", status: "active" }], attendance: [] }))).toBe(R(29000));
   });
   it("the payslip says every figure, in English and Hindi", () => {

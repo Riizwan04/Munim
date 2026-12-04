@@ -3,7 +3,8 @@ import { formatINR, type Paise } from "./money";
 /**
  * Staff (mostly labourers) are paid a DAILY WAGE × days worked. Attendance is optional and can be filled in any time. Money given in between
  * (advances) and salary paid go into one running balance: "advance outstanding" = what the person owes the shop (negative = the shop owes him).
- *   outstanding = opening advance + advances given + salary paid − money returned − wages earned
+ *   outstanding = opening advance + advances given − money returned − advance cut at settled months
+ * Marking days worked does NOT touch the advance: only the owner's month-end settlement cuts from it (it can be done in the next month).
  * At the month's end the owner chooses how much of the advance to cut; the rest of the earned wage is paid:
  *   net to pay = earned − cut        advance after = advance at the start + advances taken − cut
  * (₹30,000 advance, 28 days × ₹700 = ₹19,600, ₹5,000 more advance: cut ₹7,000 → pay ₹12,600, advance ₹28,000. Cut ₹0 → pay ₹19,600, advance ₹35,000.)
@@ -12,7 +13,7 @@ import { formatINR, type Paise } from "./money";
 export interface StaffAttendance { id: string; date: string; days: number; wage: Paise; note?: string | null; status: "active" | "cancelled" }
 export type StaffPayKind = "advance" | "salary" | "returned";
 export interface StaffPayment { id: string; date: string; amount: Paise; kind: StaffPayKind; mode: string; status: "active" | "cancelled" }
-export interface StaffPerson { id: string; name: string; phone?: string; role?: string; dailyWage: Paise; openingAdvance: Paise; attendance: StaffAttendance[]; payments: StaffPayment[] }
+export interface StaffPerson { id: string; name: string; phone?: string; role?: string; dailyWage: Paise; openingAdvance: Paise; attendance: StaffAttendance[]; payments: StaffPayment[]; /** advance cut at each settled month */ cuts?: { month: string; cut: Paise }[] }
 
 export const monthOf = (date: string) => date.slice(0, 7);
 export const monthRange = (ym: string) => { const [y, m] = ym.split("-").map(Number) as [number, number]; const last = new Date(Date.UTC(y, m, 0)).getUTCDate(); return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, "0")}` }; };
@@ -28,7 +29,8 @@ const paidIn = (p: StaffPerson, kind: StaffPayKind, r?: { from?: string; to?: st
 /** What the person owes the shop right now (negative: the shop owes him). `upTo` = as it was at the end of that date. */
 export function advanceOutstanding(p: StaffPerson, upTo?: string): Paise {
   const r = { to: upTo };
-  return p.openingAdvance + paidIn(p, "advance", r) + paidIn(p, "salary", r) - paidIn(p, "returned", r) - earnedIn(p, r);
+  const cut = (p.cuts ?? []).filter((c) => upTo === undefined || monthRange(c.month).to <= upTo).reduce((s, c) => s + c.cut, 0);
+  return p.openingAdvance + paidIn(p, "advance", r) - paidIn(p, "returned", r) - cut;
 }
 
 export interface MonthSummary { month: string; days: number; earned: Paise; advances: Paise; salaryPaid: Paise; returned: Paise; advanceStart: Paise; advanceEnd: Paise }

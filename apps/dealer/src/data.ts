@@ -446,7 +446,7 @@ export async function loadStaff(): Promise<StaffRow[]> {
     attendance: A.filter((r) => r.staff_id === x.id).map(attOf).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
     payments: P.filter((r) => r.staff_id === x.id).map(spayOf).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
     slips: Z.filter((r) => r.staff_id === x.id).map(slipOf).sort((a, b) => (a.month < b.month ? 1 : -1)),
-  })).sort((a, b) => a.name.localeCompare(b.name));
+  })).map((x) => ({ ...x, cuts: x.slips.map((z) => ({ month: z.month, cut: z.cut })) })).sort((a, b) => a.name.localeCompare(b.name));
 }
 export const createStaff = async (businessId: string, v: { name: string; phone: string; role: string; dailyWage: number; openingAdvance: number }) => {
   const id = Crypto.randomUUID();
