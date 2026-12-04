@@ -21,7 +21,7 @@ function range(p: Period): { from?: string; to: string } {
   return { to: localToday() };
 }
 
-export function Reports({ onImport, onGo }: { onImport: () => void; onGo?: (k: "book" | "rickshaws" | "truck") => void }) {
+export function Reports({ onImport, onGo }: { onImport: () => void; onGo?: (k: "book" | "rickshaws" | "truck" | "staff") => void }) {
   const t = useTheme();
   const { tr } = useI18n();
   const desktop = useDesktop();
@@ -52,7 +52,7 @@ export function Reports({ onImport, onGo }: { onImport: () => void; onGo?: (k: "
   return (
     <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: 16, gap: 18 }}>
       <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{tr("rp.title")}</Text>
-      {onGo && !desktop ? <Row><Chip label={"📒 " + tr("db.tile")} onPress={() => onGo("book")} /><Chip label={"🛺 " + tr("rk.title")} onPress={() => onGo("rickshaws")} /><Chip label={"🚛 " + tr("tk.title")} onPress={() => onGo("truck")} /></Row> : null}
+      {onGo && !desktop ? <Row><Chip label={"📒 " + tr("db.tile")} onPress={() => onGo("book")} /><Chip label={"🛺 " + tr("rk.title")} onPress={() => onGo("rickshaws")} /><Chip label={"🚛 " + tr("tk.title")} onPress={() => onGo("truck")} /><Chip label={"👷 " + tr("sf.title")} onPress={() => onGo("staff")} /></Row> : null}
       <Section title={tr("rp.period")}>
         <Row>
           {([["month", "rp.thisMonth"], ["last", "rp.lastMonth"], ["30", "rp.last30"], ["all", "rp.all"]] as [Period, Key][]).map(([k, label]) => <Chip key={k} label={tr(label)} on={period === k} onPress={() => setPeriod(k)} />)}

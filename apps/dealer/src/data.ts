@@ -307,20 +307,20 @@ export { isPublicError };
 
 // ───────── the talking assistant ─────────
 export interface VoiceContext {
-  businessId: string; parties: PartyRef[]; materials: MaterialRef[]; /** rickshaw drivers (a payment "to Ganesh" may be to a driver) */ drivers: { id: string; name: string }[]; /** drivers with their trips and payments, and the own truck's trips: for questions about them */ driverBooks: DriverRow[]; truck: TruckTrip[];
+  businessId: string; parties: PartyRef[]; materials: MaterialRef[]; /** rickshaw drivers (a payment "to Ganesh" may be to a driver) */ drivers: { id: string; name: string }[]; /** drivers with their trips and payments, and the own truck's trips: for questions about them */ driverBooks: DriverRow[]; truck: TruckTrip[]; staff: StaffRow[];
   info: Record<string, { name: string; opening: number; creditLimit: number | null }>; entries: Record<string, Entry[]>;
   /** everyone's balances and today's totals, for questions like "how much is outstanding in total?" */
   overview: { parties: { id: string; name: string; balance: number; kind: PartyKind }[]; todaySales: number; todayCollections: number };
 }
 /** Everything the conversation needs, from the phone's copy if there is no internet. Entries still waiting to upload count. */
 export async function loadVoiceContext(): Promise<VoiceContext> {
-  const [u, raw, ov, drivers, truck] = await Promise.all([loadUnderstandContext(), overviewRaw(), loadParties(), loadDrivers().catch(() => [] as DriverRow[]), loadTruckTrips().catch(() => [] as TruckTrip[])]);
+  const [u, raw, ov, drivers, truck, staff] = await Promise.all([loadUnderstandContext(), overviewRaw(), loadParties(), loadDrivers().catch(() => [] as DriverRow[]), loadTruckTrips().catch(() => [] as TruckTrip[]), loadStaff().catch(() => [] as StaffRow[])]);
   const entries: Record<string, Entry[]> = {};
   for (const r of raw.e) (entries[r.party_id] ??= []).push(toEntry(r));
   for (const en of pendingAsEntries(getItems())) (entries[en.partyId] ??= []).push(en);
   const info: VoiceContext["info"] = {};
   for (const x of raw.p) info[x.id] = { name: x.name, opening: Number(x.opening_balance), creditLimit: x.credit_limit === null ? null : Number(x.credit_limit) };
-  return { businessId: raw.b?.id ?? "", parties: u.parties, materials: u.materials, drivers: drivers.map((d) => ({ id: d.id, name: d.name })), driverBooks: drivers, truck, info, entries, overview: { parties: ov.parties.map((p) => ({ id: p.id, name: p.name, balance: p.balance, kind: p.kind })), todaySales: ov.todaySales, todayCollections: ov.todayCollections } };
+  return { businessId: raw.b?.id ?? "", parties: u.parties, materials: u.materials, drivers: drivers.map((d) => ({ id: d.id, name: d.name })), driverBooks: drivers, truck, staff, info, entries, overview: { parties: ov.parties.map((p) => ({ id: p.id, name: p.name, balance: p.balance, kind: p.kind })), todaySales: ov.todaySales, todayCollections: ov.todayCollections } };
 }
 
 /** The owner edits the line shown under the business name (RLS lets only the owner update the business). */
@@ -418,3 +418,55 @@ const truckRow = (businessId: string, id: string, v: TruckInput) => ({ id, busin
 export const saveTruckTrips = (businessId: string, rows: TruckInput[]) => saveRows("truck_trips", rows.map((v) => truckRow(businessId, Crypto.randomUUID(), v)));
 export const updateTruckTrip = async (id: string, v: TruckInput) => { const { id: _i, business_id: _b, status: _s, ...patch } = truckRow("", id, v); must(await supabase.from("truck_trips").update(patch).eq("id", id).select("id")); };
 export const cancelTruckTrip = async (id: string) => { must(await supabase.from("truck_trips").update({ status: "cancelled" }).eq("id", id).select("id")); };
+
+// ───────── staff ─────────
+import { type StaffAttendance, type StaffPayment, type StaffPayKind, type StaffPerson, type Settlement } from "@munim/ledger-core";
+export interface StaffSlip extends Settlement { id: string; staffId: string; createdAt: string }
+export interface StaffRow extends StaffPerson { status: "active" | "left"; slips: StaffSlip[] }
+const attOf = (r: any): StaffAttendance => ({ id: r.id, date: r.work_date, days: Number(r.days), wage: Number(r.wage), note: r.note ?? null, status: r.status });
+const spayOf = (r: any): StaffPayment => ({ id: r.id, date: r.pay_date, amount: Number(r.amount), kind: r.kind, mode: r.payment_mode, status: r.status });
+const slipOf = (r: any): StaffSlip => ({ id: r.id, staffId: r.staff_id, createdAt: r.created_at ?? "", month: r.month, days: Number(r.days), earned: Number(r.earned), advances: Number(r.advances), cut: Number(r.cut), net: Number(r.net), advanceBefore: Number(r.advance_before), advanceAfter: Number(r.advance_after) });
+
+/** All staff with their attendance, payments and past slips. Rows still waiting on this phone show straight away. */
+export async function loadStaff(): Promise<StaffRow[]> {
+  const raw = await withCache("staff", async () => {
+    const [s, a, p, z] = await Promise.all([
+      supabase.from("staff").select("id,name,phone,role,daily_wage,opening_advance,status").order("name"),
+      supabase.from("staff_attendance").select("id,staff_id,work_date,days,wage,note,status").order("work_date"),
+      supabase.from("staff_payments").select("id,staff_id,pay_date,amount,kind,payment_mode,status").order("pay_date"),
+      supabase.from("staff_settlements").select("id,staff_id,month,days,earned,advances,cut,net,advance_before,advance_after,created_at").order("month"),
+    ]);
+    for (const r of [s, a, p, z]) if (r.error) throw r.error;
+    return { s: s.data ?? [], a: a.data ?? [], p: p.data ?? [], z: z.data ?? [] };
+  });
+  const merge = (saved: any[], q: any[]) => [...saved.filter((x) => !q.some((y) => y.id === x.id)), ...q];
+  const S = merge(raw.s as any[], queuedRows("staff") as any[]), A = merge(raw.a as any[], queuedRows("staff_attendance") as any[]), P = merge(raw.p as any[], queuedRows("staff_payments") as any[]), Z = merge(raw.z as any[], queuedRows("staff_settlements") as any[]);
+  return S.map((x): StaffRow => ({
+    id: x.id, name: x.name, phone: x.phone ?? undefined, role: x.role ?? undefined, dailyWage: Number(x.daily_wage), openingAdvance: Number(x.opening_advance), status: x.status,
+    attendance: A.filter((r) => r.staff_id === x.id).map(attOf).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
+    payments: P.filter((r) => r.staff_id === x.id).map(spayOf).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
+    slips: Z.filter((r) => r.staff_id === x.id).map(slipOf).sort((a, b) => (a.month < b.month ? 1 : -1)),
+  })).sort((a, b) => a.name.localeCompare(b.name));
+}
+export const createStaff = async (businessId: string, v: { name: string; phone: string; role: string; dailyWage: number; openingAdvance: number }) => {
+  const id = Crypto.randomUUID();
+  await saveRows("staff", [{ id, business_id: businessId, name: romanizeName(v.name), phone: v.phone || null, role: v.role.trim() || null, daily_wage: v.dailyWage, opening_advance: v.openingAdvance, status: "active" }]);
+  return id;
+};
+/** Changing a wage or details needs the internet (like editing an entry). */
+export const updateStaff = async (id: string, v: { name: string; phone: string; role: string; dailyWage: number; openingAdvance: number; status?: "active" | "left" }) => {
+  must(await supabase.from("staff").update({ name: romanizeName(v.name), phone: v.phone || null, role: v.role.trim() || null, daily_wage: v.dailyWage, opening_advance: v.openingAdvance, ...(v.status ? { status: v.status } : {}) }).eq("id", id).select("id"));
+};
+/** Days worked: a row per day (or one 'total' row for a month). Reusing a row's id changes it; days 0 on a row that exists cancels it. All work offline. */
+export const saveStaffAttendance = (businessId: string, staffId: string, rows: { id?: string; date: string; days: number; wage: number; note?: string | null; cancelled?: boolean }[]) =>
+  saveRows("staff_attendance", rows.map((r) => ({ id: r.id ?? Crypto.randomUUID(), business_id: businessId, staff_id: staffId, work_date: r.date, days: r.days, wage: r.wage, note: r.note ?? null, status: r.cancelled ? "cancelled" : "active" })));
+export const saveStaffPayment = (businessId: string, staffId: string, v: { id?: string; date: string; amount: number; kind: StaffPayKind; mode: PaymentMode }) =>
+  saveRows("staff_payments", [{ id: v.id ?? Crypto.randomUUID(), business_id: businessId, staff_id: staffId, pay_date: v.date, amount: v.amount, kind: v.kind, payment_mode: v.mode, status: "active" }]);
+export const saveStaffSettlement = async (businessId: string, staffId: string, s: Settlement, pay?: { date: string; mode: PaymentMode }) => {
+  const payId = s.net > 0 && pay ? Crypto.randomUUID() : null;
+  if (payId && pay) await saveStaffPayment(businessId, staffId, { id: payId, date: pay.date, amount: s.net, kind: "salary", mode: pay.mode });
+  const id = Crypto.randomUUID();
+  await saveRows("staff_settlements", [{ id, business_id: businessId, staff_id: staffId, month: s.month, days: s.days, earned: s.earned, advances: s.advances, cut: s.cut, net: s.net, advance_before: s.advanceBefore, advance_after: s.advanceAfter, payment_id: payId }]);
+  return id;
+};
+export const cancelStaffPayment = async (id: string) => { must(await supabase.from("staff_payments").update({ status: "cancelled" }).eq("id", id).select("id")); };

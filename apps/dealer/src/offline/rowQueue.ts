@@ -6,7 +6,7 @@ import { supabase } from "../supabase";
  * Rickshaw and truck rows: written to the phone first, then uploaded (upsert by their own id, so a repeat is harmless).
  * Same idea as the entry outbox, for the simple tables. Works with no internet; uploads when the connection is back.
  */
-export interface QueuedRow { id: string; table: "rickshaw_drivers" | "rickshaw_trips" | "rickshaw_payments" | "truck_trips"; row: Record<string, unknown>; error?: string }
+export interface QueuedRow { id: string; table: "rickshaw_drivers" | "rickshaw_trips" | "rickshaw_payments" | "truck_trips" | "staff" | "staff_attendance" | "staff_payments" | "staff_settlements"; row: Record<string, unknown>; error?: string }
 let user: string | null = null;
 let items: QueuedRow[] = [];
 let flushing: Promise<void> | null = null;
@@ -39,7 +39,7 @@ export function flushRows(): Promise<void> {
 }
 async function run() {
   // drivers first, so trips and payments always find theirs
-  const order = ["rickshaw_drivers", "rickshaw_trips", "rickshaw_payments", "truck_trips"];
+  const order = ["rickshaw_drivers", "staff", "rickshaw_trips", "rickshaw_payments", "staff_attendance", "staff_payments", "staff_settlements", "truck_trips"];
   for (const it of [...items].sort((a, b) => order.indexOf(a.table) - order.indexOf(b.table))) {
     if (!user || it.error) continue;
     let error: { message?: string } | null = null;

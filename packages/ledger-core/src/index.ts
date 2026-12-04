@@ -36,3 +36,4 @@ export * from "./wav";
 export * from "./collections";
 export * from "./qty";
 export * from "./ocrPage";
+export * from "./staff";

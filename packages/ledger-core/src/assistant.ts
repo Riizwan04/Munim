@@ -13,7 +13,7 @@ import type { PartyRef } from "./understand";
  * are always the owner's tap. A language model can later replace the reading of the sentence without changing any of this.
  */
 /** Every screen the voice can open. */
-export type VoiceScreen = "reports" | "items" | "reminders" | "settings" | "parties" | "customers" | "suppliers" | "book" | "rickshaws" | "truck";
+export type VoiceScreen = "reports" | "items" | "reminders" | "settings" | "parties" | "customers" | "suppliers" | "book" | "rickshaws" | "truck" | "staff";
 /** Forms the voice can prepare (open and fill in; the owner reads and taps Save). */
 export type FormKind = "truckTrip" | "rickshawTrip" | "rickshawPay";
 export interface AssistCtx {
@@ -142,7 +142,7 @@ const ENTRYW = S(["entry", "entries", "transaction", "transactions", "lenden", "
 const SCREENS: [Set<string>, VoiceScreen][] = [
   [S(["report", "reports", "रिपोर्ट", "रिपोर्ट्स", "अहवाल"]), "reports"], [S(["items", "item", "materials", "stock", "आइटम", "आयटम", "माल", "सामान"]), "items"],
   [S(["reminders", "reminder", "रिमाइंडर", "आठवण"]), "reminders"], [S(["settings", "setting", "सेटिंग", "सेटिंग्स", "सेटिंग्ज"]), "settings"],
-  [SUPPW, "suppliers"], [RICKW, "rickshaws"], [TRUCKW, "truck"],
+  [SUPPW, "suppliers"], [RICKW, "rickshaws"], [TRUCKW, "truck"], [S(["staff", "labour", "labor", "labourer", "labourers", "workers", "worker", "employees", "employee", "salary", "salaries", "payroll", "attendance", "स्टाफ", "मजदूर", "मजदूरों", "कर्मचारी", "कर्मचारियों", "पगार", "सैलरी", "हाज़िरी", "हाजिरी", "हजेरी", "मजूर", "कामगार"]), "staff"],
   [S(["customers", "customer", "grahak", "ग्राहक", "ग्राहकों", "कस्टमर", "कस्टमर्स", "पार्टी", "पार्टियां"]), "customers"],
   [S(["home", "parties", "होम", "मुख्य"]), "parties"],
 ];

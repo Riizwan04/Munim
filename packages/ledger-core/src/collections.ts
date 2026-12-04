@@ -1,6 +1,7 @@
 import { entryEffect, partyBalance } from "./ledger";
 import { foldDevanagari } from "./phonetic";
 import type { AskData } from "./ask";
+import { advanceOutstanding, earnedIn, type StaffPerson } from "./staff";
 import { driverOwed, driverSummary } from "./rickshaw";
 import { tripCost } from "./truck";
 import type { EntryType } from "./types";
@@ -138,4 +139,19 @@ export function aggregateRecords(cols: Collection[], input: Record<string, any>)
   const out = [...groups.entries()].map(([group, rs_]) => ({ group, count: rs_.length, value: agg(rs_) }));
   out.sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0));
   return { collection: c.name, op, field: fld ?? null, group_by: input.group_by, matched: rows.length, groups: out.slice(0, 30), more_groups: Math.max(0, out.length - 30) };
+}
+
+/** Staff as tables the assistant can read: people (with advance now), attendance, and money given or returned. */
+export function staffCollections(staff: (StaffPerson & { status?: string })[]): Collection[] {
+  const live = staff.filter((p) => p.status !== "left");
+  const att: Record<string, Cell>[] = [], pay: Record<string, Cell>[] = [];
+  for (const p of staff) {
+    for (const a of p.attendance) if (a.status === "active") att.push({ staff: p.name, date: a.date, days: a.days, wage_rupees: rs(a.wage), earned_rupees: rs(Math.round(a.days * a.wage)) });
+    for (const x of p.payments) if (x.status === "active") pay.push({ staff: p.name, date: x.date, kind: x.kind, amount_rupees: rs(x.amount), mode: x.mode });
+  }
+  return [
+    { name: "staff", description: "Staff (labour, driver): daily wage, advance they hold now (negative = we owe them), days worked and wages earned so far.", rows: live.map((p) => ({ name: p.name, role: p.role || null, daily_wage_rupees: rs(p.dailyWage), advance_now_rupees: rs(advanceOutstanding(p)), days_worked: p.attendance.filter((a) => a.status === "active").reduce((n, a) => n + a.days, 0), earned_rupees: rs(earnedIn(p)) })), fields: [f("name", "string", "person"), f("role", "string", "work"), f("daily_wage_rupees", "number", "wage per day"), f("advance_now_rupees", "number", "advance with him now; negative means we owe him"), f("days_worked", "number", "total days worked"), f("earned_rupees", "number", "total wages earned")] },
+    { name: "staff_attendance", description: "Days worked by staff (1 = full day, 0.5 = half, 0 = absent).", rows: att, fields: [f("staff", "string", "person"), f("date", "date", "date"), f("days", "number", "days worked"), f("wage_rupees", "number", "daily wage that day"), f("earned_rupees", "number", "days × wage")] },
+    { name: "staff_payments", description: "Money given to staff: advances, salary paid, and advance returned.", rows: pay, fields: [f("staff", "string", "person"), f("date", "date", "date"), f("kind", "string", "advance | salary | returned"), f("amount_rupees", "number", "amount"), f("mode", "string", "cash | upi | cheque | bank")] },
+  ];
 }
