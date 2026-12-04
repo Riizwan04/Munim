@@ -43,3 +43,14 @@ describe("staff: daily wage, advances and the month-end", () => {
     expect(payslipText(slip, "hi")).toContain("Haath mein mila: ₹12,600"); expect(payslipHtml(slip)).toContain("12,600");
   });
 });
+
+import { aggregateRecords, queryRecords, staffCollections } from "../src";
+describe("the assistant can answer staff questions from the tables", () => {
+  const cols = staffCollections([{ ...person(), cuts: [{ month: "2026-11", cut: R(7000) }] }]);
+  it("a person's advance now, days this month, and advance taken this month", () => {
+    expect((queryRecords(cols, { collection: "staff", filters: [{ field: "name", op: "contains", value: "Raju" }] }) as any).rows[0].advance_now_rupees).toBe(28000);
+    expect((aggregateRecords(cols, { collection: "staff_attendance", op: "sum", field: "days", filters: [{ field: "staff", op: "eq", value: "Raju" }, { field: "date", op: "gte", value: "2026-11-01" }, { field: "date", op: "lte", value: "2026-11-30" }] }) as any).value).toBe(28);
+    expect((aggregateRecords(cols, { collection: "staff_payments", op: "sum", field: "amount_rupees", filters: [{ field: "kind", op: "eq", value: "advance" }, { field: "date", op: "gte", value: "2026-11-01" }, { field: "date", op: "lte", value: "2026-11-30" }] }) as any).value).toBe(5000);
+    expect((aggregateRecords(cols, { collection: "staff", op: "sum", field: "advance_now_rupees" }) as any).value).toBe(28000);
+  });
+});
