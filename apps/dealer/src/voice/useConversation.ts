@@ -3,7 +3,7 @@ import { localToday as today0 } from "../dates";
 import { understandRemote } from "../ai";
 import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { buildKeyterms, staffCollections, Dialogue, renderSay, type AskData, type AssistantAction, type FormKind, type VoiceScreen, type DialogueCtx, type EntryPayload, type Output, type PartyRef, type SpeakLang, type View } from "@munim/ledger-core";
+import { buildKeyterms, speakShort, staffCollections, Dialogue, renderSay, type AskData, type AssistantAction, type FormKind, type VoiceScreen, type DialogueCtx, type EntryPayload, type Output, type PartyRef, type SpeakLang, type View } from "@munim/ledger-core";
 import { loadVoiceContext, type VoiceContext } from "../data";
 import { localToday } from "../dates";
 import { fe } from "../errors";
@@ -49,7 +49,7 @@ export function useConversation(initialLang: SpeakLang, opts: { assistantName?: 
     // everything said in one go is ONE speech request (fewer calls: faster, steadier, cheaper)
     if (out.say.length) {
       if (tok !== token.current) return;
-      await speak(out.say.map((s) => renderSay(s, out.lang, (k, v) => translate(out.lang, k as Key, v))).filter(Boolean).join(" "), out.lang);
+      await speak(out.say.map((s) => (s.key === "a.free" ? speakShort(renderSay(s, out.lang, (k, v) => translate(out.lang, k as Key, v))) : renderSay(s, out.lang, (k, v) => translate(out.lang, k as Key, v)))).filter(Boolean).join(" "), out.lang);
     }
     if (tok !== token.current) return;
     if (out.action?.kind === "ask") { // a free question: the AI reader picks read-only tools, they run on this phone's copy of the owner's data

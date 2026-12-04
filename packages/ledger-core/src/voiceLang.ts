@@ -9,3 +9,13 @@ export function languageOf(text: string, code: string): SpeakLang {
   if (code === "mr" && /\b(aahe|kiti|ahe|nahi|kay|mala|tumhi)\b/i.test(text)) return "mr";
   return HINDI_ROMAN.test(text) ? "hi" : "en";
 }
+
+/** What is SPOKEN of a long written answer: the first sentence, kept short (the full text stays on screen). Voice is paid per character. */
+export function speakShort(text: string, max = 110): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const first = t.match(/^.*?[.!?।](?=\s|$)/)?.[0] ?? t;
+  if (first.length <= max) return first;
+  const cut = first.slice(0, max); const i = Math.max(cut.lastIndexOf(","), cut.lastIndexOf(";"), cut.lastIndexOf(" – "), cut.lastIndexOf(" - "));
+  return (i > 40 ? cut.slice(0, i) : cut.slice(0, cut.lastIndexOf(" "))).trim() + ".";
+}

@@ -54,3 +54,13 @@ describe("the assistant can answer staff questions from the tables", () => {
     expect((aggregateRecords(cols, { collection: "staff", op: "sum", field: "advance_now_rupees" }) as any).value).toBe(28000);
   });
 });
+
+import { speakShort } from "../src";
+describe("spoken answers are short", () => {
+  it("keeps short answers, speaks only the first sentence of long ones", () => {
+    expect(speakShort("Ajit owes ₹42,500.")).toBe("Ajit owes ₹42,500.");
+    expect(speakShort("Ajit owes ₹42,500. His last entry was on 28 November, a sale of 50 bags of ACC cement, and his last payment was ₹5,000 by UPI on 20 November.")).toBe("Ajit owes ₹42,500.");
+    const long = speakShort("Ajit has taken a very large number of different items over the last several months including cement, sand, bricks, steel and many other things besides");
+    expect(long.length).toBeLessThanOrEqual(112);
+  });
+});
