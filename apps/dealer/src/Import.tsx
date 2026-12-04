@@ -167,10 +167,9 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
   if (step === "hub") return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>{head}
       <ScrollView contentContainerStyle={body}>
-        {onDailyBook ? tile("📒", tr("db.tile"), "", onDailyBook) : null}
         {tile("➕", tr("im2.attach"), "", () => setAttachOpen("new"))}
         {tile("💰", tr("im2.mOpening"), "", () => goMethod("opening"))}
-        {tile("✨", tr("im2.mScan"), "", () => goMethod("scan"), !SCAN_ON)}
+        {SCAN_ON ? tile("✨", tr("im2.mScan"), "", () => goMethod("scan")) : null}
       </ScrollView>
       {sheet}
     </View>
@@ -248,6 +247,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
   const rowIssue = (i: number) => rec.rowIssues.some((x) => x.row === i);
   const dupRows = new Set(prepared!.entries.filter((e) => e.duplicate).flatMap((e) => e.rows));
   const canImport = prepared!.ready && toImport.length > 0;
+  const lbl = (k: string) => tr(`type.${forSide(k as any, party?.kind)}` as Key); // a supplier's page says "Purchase" / "Payment made"
   const editorCard = (i: number) => {
     const r = page!.rows[i]!;
           const probs = rowProblems(i);
@@ -261,7 +261,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
                 <Pressable onPress={() => delRow(i)} accessibilityRole="button" accessibilityLabel={tr("im2.removeRow")}><Text style={{ fontSize: FONT.small, color: t.muted }}>✕ {tr("im2.removeRow")}</Text></Pressable>
                 {dupRows.has(i) ? <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("im.dup")}</Text> : bad ? <Text style={{ fontSize: FONT.small, color: t.due }}>{tr("im.rowIssue")}</Text> : null}
               </View>
-              <Row>{KINDS.map((k) => <Chip key={k} label={tr(`type.${k}` as Key)} on={kind === k} onPress={() => upd(i, { kind: k })} />)}</Row>
+              <Row>{KINDS.map((k) => <Chip key={k} label={lbl(k)} on={kind === k} onPress={() => upd(i, { kind: k })} />)}</Row>
               <Row wrap={false}>
                 <Field label={tr("im.date")} nativeID={`r${i}-date`} value={r.date ?? ""} onChangeText={(v) => upd(i, { date: v })} autoCapitalize="none" />
                 {items && <Field label={tr("im.qty")} nativeID={`r${i}-qty`} keyboardType="decimal-pad" value={r.qty === undefined ? "" : String(r.qty)} onChangeText={(v) => upd(i, { qty: v === "" ? undefined : Number(v.replace(/,/g, "")) || 0 })} />}
@@ -347,7 +347,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
             const nn = (n: number) => String(Math.round(n * 100) / 100);
             const rate = r.rate ?? (r.qty && r.amount !== undefined ? r.amount / r.qty : undefined);
             const amt = r.amount ?? (r.qty && rate !== undefined ? r.qty * rate : undefined);
-            const text = kind === "sale" || kind === "return" ? `${r.item?.trim() || "?"}${r.qty !== undefined ? ` ${nn(r.qty)} ${r.unit ?? ""}` : ""}${rate !== undefined ? ` × ₹${nn(rate)}` : ""}` : `${tr(`type.${kind}` as Key)}${kind === "payment" ? ` (${r.mode ? tr(`mode.${r.mode}` as Key) : "?"})` : ""}`;
+            const text = kind === "sale" || kind === "return" ? `${r.item?.trim() || "?"}${r.qty !== undefined ? ` ${nn(r.qty)} ${r.unit ?? ""}` : ""}${rate !== undefined ? ` × ₹${nn(rate)}` : ""}` : `${lbl(kind)}${kind === "payment" ? ` (${r.mode ? tr(`mode.${r.mode}` as Key) : "?"})` : ""}`;
             const d = (r.date ?? "").match(/^\d{4}-(\d{2})-(\d{2})$/) ? `${r.date!.slice(8, 10)}-${r.date!.slice(5, 7)}` : r.date ?? "";
             return (
               <View key={i}>

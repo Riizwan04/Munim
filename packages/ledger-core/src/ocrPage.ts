@@ -7,7 +7,7 @@ import type { EntryType, PaymentMode } from "./types";
  * Running "Total" / "Balance" lines written in the book become the page's own balance checks (a mismatch points at the row where a digit was misread).
  */
 export interface OcrRow { date?: string | null; item?: string | null; quantity?: number | null; unit?: string | null; amount?: number | null; kind?: string | null; note?: string | null }
-export interface OcrResult { customer_name?: string | null; opening_balance?: number | null; rows?: OcrRow[] | null }
+export interface OcrResult { party_name?: string | null; customer_name?: string | null; opening_balance?: number | null; rows?: OcrRow[] | null }
 
 const MODE = (t: string): PaymentMode | undefined => /\b(online|upi|ptm|paytm|gpay|g pay|phonepe|phone pe)\b/i.test(t) ? "upi" : /\bcash\b/i.test(t) ? "cash" : /\b(cheque|check)\b/i.test(t) ? "cheque" : /\b(bank|neft|rtgs)\b/i.test(t) ? "bank" : undefined;
 const kindOf = (r: OcrRow): EntryType | "balance" => {
@@ -40,5 +40,5 @@ export function ocrToPage(res: OcrResult, year: number): { page: ScannedPage; cu
     else { row.amount = amount; if (k === "payment") row.mode = MODE(`${r.item ?? ""} ${r.note ?? ""}`); }
     rows.push(row);
   }
-  return { page: { rows: rows.length ? rows : [{}], openingBalance: opening, balances, year }, customerName: (res.customer_name ?? "").trim() || undefined, skipped };
+  return { page: { rows: rows.length ? rows : [{}], openingBalance: opening, balances, year }, customerName: ((res.party_name ?? res.customer_name) ?? "").trim() || undefined, skipped };
 }

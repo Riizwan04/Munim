@@ -73,6 +73,8 @@ export const unitOf = (token: string): string | undefined => {
   return undefined;
 };
 export const normalizeUnit = (u: string) => unitOf(u.toLowerCase()) ?? u.toLowerCase();
+/** The unit EXACTLY as the item has it saved that means the same as `unit` ("pic" and "nos" are one unit, "Bag" and "bag" too), or undefined when the item is not sold in it. */
+export const resolveUnit = (units: string[], unit: string): string | undefined => { const n = normalizeUnit(unit); return units.find((u) => normalizeUnit(u) === n); };
 
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
 /** A supplier is on the "you'll give" side: goods from them are a purchase and money to them is a payment made. */
@@ -140,7 +142,7 @@ export function resolveUtterance(parsed: ParsedUtterance, ctx: UnderstandContext
         let unit = it.unit ? normalizeUnit(it.unit) : undefined;
         if (fresh) { /* the unit is settled by the dialogue once the new item exists */ }
         else if (material) {
-          if (unit && !material.units.some((u) => u.toLowerCase() === unit)) { questions.push({ kind: "unit", line: i, options: material.units }); unit = undefined; }
+          if (unit) { const stored = resolveUnit(material.units, unit); if (!stored) { questions.push({ kind: "unit", line: i, options: material.units }); unit = undefined; } else unit = stored; }
           else if (!unit && material.units.length === 1) unit = material.units[0];
           else if (!unit) questions.push({ kind: "unit", line: i, options: material.units });
         }

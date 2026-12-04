@@ -2,7 +2,7 @@ import { buildDraft, type DraftInput, type DraftLine, type EntryPayload } from "
 import { matchMaterial, validUnit, type MaterialRef } from "./materials";
 import { formatINR, rupeesToPaise, type Paise } from "./money";
 import { sameWord } from "./phonetic";
-import { normalizeUnit } from "./understand";
+import { normalizeUnit, resolveUnit } from "./understand";
 import type { EntryType, PaymentMode } from "./types";
 
 /**
@@ -138,8 +138,9 @@ export function prepareImport(page: ScannedPage, ctx: ImportContext): PreparedIm
       if (m.kind === "match") material = m.material; else problems.push({ row: i, code: "material", spoken: r.item ?? "", options: m.kind === "ambiguous" ? m.options : [] });
       let unit = r.unit ? normalizeUnit(r.unit) : undefined;
       if (material) {
-        if (!unit && material.units.length === 1) unit = material.units[0];
-        if (!unit || !validUnit(material, unit)) { problems.push({ row: i, code: "unit", options: material.units }); unit = undefined; }
+        if (unit) unit = resolveUnit(material.units, unit);                       // the unit exactly as the item has it saved ("pic" = "nos", "Bag" = "bag")
+        else if (material.units.length === 1) unit = material.units[0];
+        if (!unit) { problems.push({ row: i, code: "unit", options: material.units }); unit = undefined; }
       }
       // handwritten pages show quantity and amount, not the rate: rate = amount ÷ quantity
       let rate = r.rate;

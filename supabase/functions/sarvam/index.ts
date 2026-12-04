@@ -1,7 +1,7 @@
 // Supabase Edge Function: "sarvam" — the shop owner's voice through Sarvam AI (speech-to-text, text-to-speech, chat).
 // Ops (JSON body {op, ...}):  stt {audio: base64, mime}  →  {text, lang}      tts {text, lang}  →  {audio: base64, mime}
 //                             chat {messages}  →  {text}                      ping  →  checks every model and says which work
-//                             ocr {image: base64, mime}  →  {result}  (Sarvam Document AI "extract": a customer's khata page → rows)
+//                             ocr {image: base64, mime}  →  {result}  (Sarvam Document AI "extract": a customer's or supplier's khata page → rows)
 // Secrets (Supabase → Edge Functions → Secrets):  SARVAM_API_KEY (required)
 //   optional: SARVAM_STT_MODEL (default saaras:v4), SARVAM_STT_MODE (saaras only, default codemix; transcribe = all in native script), SARVAM_STT_LANG (default unknown = detect), SARVAM_TTS_MODEL (default bulbul:v3), SARVAM_TTS_SPEAKER (default priya),
 //             SARVAM_CHAT_MODEL (default sarvam-105b), SARVAM_OCR_LANG (default en-IN), SARVAM_OCR_MODE (basic | advanced), SARVAM_DAILY_CAP (calls per person per day, default 400)
@@ -57,7 +57,7 @@ async function tts(text: string, lang: string) {
 const LEDGER_SCHEMA = {
   type: "object",
   properties: {
-    customer_name: { type: "string", description: "The customer's name written at the top of the page" },
+    party_name: { type: "string", description: "The customer's or supplier's name written at the top of the page" },
     opening_balance: { type: "number", description: "The balance written at the very top of the page (for example next to the name, or 'old balance'), in rupees, digits only. Null if none." },
     rows: {
       type: "array",
@@ -70,7 +70,7 @@ const LEDGER_SCHEMA = {
           quantity: { type: "number", description: "The quantity number (for example 25 from '25 Bag', 0.5 from '1/2 mtr'). Null if none." },
           unit: { type: "string", description: "The unit written after the quantity: Bag, Butti, Mtr, Pic, Trip, KG, Lit, ML ... Empty if none." },
           amount: { type: "number", description: "The amount in rupees on this line, digits only. For a Total or Balance line, the number written there." },
-          kind: { type: "string", enum: ["sale", "payment", "transport", "discount", "total", "balance"], description: "sale = goods given; payment = money received (paid / online / cash / ptm); transport = a transport or freight line; discount = 'minus' or a reduction; total or balance = a running total or balance line." },
+          kind: { type: "string", enum: ["sale", "payment", "transport", "discount", "total", "balance"], description: "sale = a line of goods (given to the customer, or bought from the supplier); payment = money paid or received on the line (paid / online / cash / ptm); transport = a transport or freight line; discount = 'minus' or a reduction; total or balance = a running total or balance line." },
           note: { type: "string", description: "Any remark on the line, for example online, cash, PTM, GPay, bill number. Empty if none." },
         },
       },
