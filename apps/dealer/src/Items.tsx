@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { onLive } from "./live";
 import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
 import { COMMON_UNITS } from "@munim/ledger-core";
 import { loadMaterialsFull, saveMaterial, type MaterialFull } from "./data";
@@ -16,6 +17,7 @@ export function Items({ businessId }: { businessId: string }) {
   const [err, setErr] = useState("");
   const load = useCallback(() => loadMaterialsFull().then(setItems).catch((e) => setErr(fe(e))), []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => onLive(() => { void load(); }), [load]);
   if (!items) return err ? <Text style={{ color: t.due, padding: 16 }}>{err}</Text> : <ActivityIndicator style={{ flex: 1 }} />;
 
   if (edit) {

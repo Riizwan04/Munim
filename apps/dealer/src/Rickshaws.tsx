@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { onLive } from "./live";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { buildDraft, driverSummary, type FormKind, type RickshawPayDraft, type RickshawTripRow, foldDevanagari, monthStart, rupeesToPaise, weekStart, type PaymentMode } from "@munim/ledger-core";
 import { cancelDriverPayment, cancelDriverTrip, createDriver, loadDrivers, saveDriverPayment, saveDriverTrips, updateDriverTrip, type DriverRow, type DriverTrip, type PartyRow } from "./data";
@@ -28,6 +29,7 @@ export function Rickshaws({ businessId, parties, onClose, voice, onFormOpen }: {
   const [busy, setBusy] = useState(false);
   const reload = useCallback(async () => { try { setDrivers(await loadDrivers()); setErr(""); } catch (e: any) { setErr(fe(e)); } }, []);
   useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => onLive(() => { void reload(); }), [reload]);
   const driver = view.v !== "list" && view.v !== "addDriver" ? drivers?.find((d) => d.id === view.id) : undefined;
   const customers = parties.filter((p) => p.kind === "customer");
   type Voiced = { id: number; form: "rickshawTrip" | "rickshawPay"; rows?: RickshawTripRow[]; pay?: RickshawPayDraft };

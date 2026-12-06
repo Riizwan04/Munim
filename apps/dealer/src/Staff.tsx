@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-nati
 import { addMonths, advanceOutstanding, monthRange, monthSummary, payslipHtml, payslipText, rupeesToPaise, settle, type PaymentMode, type Settlement } from "@munim/ledger-core";
 import { cancelStaffPayment, createStaff, loadStaff, saveStaffAttendance, saveStaffPayment, saveStaffSettlement, updateStaff, type StaffRow } from "./data";
 import { localToday } from "./dates";
+import { onLive } from "./live";
 import { useI18n, type Key } from "./i18n";
 import { rupee } from "./money";
 import { fe } from "./errors";
@@ -28,6 +29,7 @@ export function Staff({ businessId, business, onClose }: { businessId: string; b
   const [ym, setYm] = useState(localToday().slice(0, 7));
   const reload = useCallback(async () => { try { setStaff(await loadStaff()); setErr(""); } catch (e: any) { setErr(fe(e)); } }, []);
   useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => onLive(() => { if (view.v === "list" || view.v === "person") void reload(); }), [reload, view.v]);
   const person = view.v !== "list" && view.v !== "add" ? staff?.find((s) => s.id === view.id) : undefined;
 
   const head = (title: string, back: () => void) => (

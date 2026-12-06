@@ -4,7 +4,7 @@ import { BulkParties } from "./src/BulkParties";
 import { Column, PhoneFrame } from "./src/PhoneFrame";
 import { Sidebar, type NavKey } from "./src/Sidebar";
 import { PANEL_W, LIST_W, useDesktop } from "./src/layout";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -44,6 +44,7 @@ import { useFonts, Inter_700Bold } from "@expo-google-fonts/inter";
 import type { AssistantAction, FormKind, PartyKind, ResolvedEntry, VoiceScreen } from "@munim/ledger-core";
 import { PartyList } from "./src/PartyList";
 import { loadParties, type Overview, type PartyRow } from "./src/data";
+import { emitLive } from "./src/live";
 import { configProblems, supabase } from "./src/supabase";
 import { installGlobalHandlers } from "./src/diagnostics";
 installGlobalHandlers();
@@ -109,6 +110,15 @@ function AppInner() {
   }, [uid]);
   useEffect(() => onSynced(() => { void refresh(); setRev((n) => n + 1); }), [refresh]);
   useEffect(() => { if (session) refresh(); }, [session, refresh]);
+  // Live: when someone else saves, this screen catches up within a moment (the open form is never reset)
+  const screenRef = useRef(screen); screenRef.current = screen;
+  useEffect(() => {
+    if (!uid) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bump = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { void refresh(); const n = screenRef.current.name; if (n === "parties" || n === "ledger" || n === "reports") setRev((x) => x + 1); emitLive(); }, 800); };
+    const ch = supabase.channel("munim-live").on("postgres_changes", { event: "*", schema: "public" }, bump).subscribe();
+    return () => { if (timer) clearTimeout(timer); void supabase.removeChannel(ch); };
+  }, [uid, refresh]);
 
   // After a voice entry is saved or skipped: go to the next entry from the same sentence, else back to the ledger.
   const nextInQueue = async (p: PartyRef2 | undefined) => {

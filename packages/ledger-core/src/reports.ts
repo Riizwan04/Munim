@@ -25,7 +25,7 @@ export interface SupplierSide { purchases: Paise; paidOut: Paise; returns: Paise
 export interface Report { from?: string; to: string; summary: Summary; byMaterial: MaterialRow[]; byParty: PartyRowR[]; bySite: SiteRow[]; aging: AgingRow[]; suppliers: SupplierSide }
 
 const inRange = (d: string, from: string | undefined, to: string) => (!from || d >= from) && d <= to;
-const lineAmount = (q: number, r: number, gst?: number) => {
+export const lineAmount = (q: number, r: number, gst?: number) => {
   const num = q * r * (10000 + (gst ?? 0)), den = 1000 * 10000;
   return Math.floor((2 * num + den) / (2 * den));
 };

@@ -1,4 +1,5 @@
 import { sarvamOn, sarvamListen, sarvamCall } from "./voice/sarvam";
+import { downloadBackup } from "./backupFile";
 import { supabase } from "./supabase";
 import { useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
@@ -27,6 +28,7 @@ interface Props {
  */
 export function Settings({ onBack, businessId, tagline, business, assistantName, onSaved, handsFree, onHandsFree }: Props) {
   const [voiceNote, setVoiceNote] = useState("");
+  const [busyBk, setBusyBk] = useState(false);
   const t = useTheme();
   const { tr, ui, asst, setUi, setAsst } = useI18n();
   const { mode, setMode } = useThemeMode();
@@ -96,6 +98,7 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
         <Row1 icon="🌐" tint="#dbe8ff" title={tr("s2.lang")} value={langName(ui)} onPress={() => setPage("language")} />
         <Row1 icon="🌙" tint="#e8e0ff" title={tr("s2.dark")} value={mode === "system" ? tr("s2.darkSys") : mode === "dark" ? tr("s2.on") : tr("s2.off")} onPress={() => setPage("dark")} last />
       </Group>
+      <Group><Row1 icon="💾" tint="#dff3e4" title={tr("bk.title")} value={busyBk ? tr("bk.busy") : tr("bk.value")} onPress={async () => { if (busyBk) return; setBusyBk(true); try { await downloadBackup(); setToast(tr("bk.done")); } catch { setToast(tr("bk.fail")); } setBusyBk(false); setTimeout(() => setToast(""), 2500); }} /></Group>
       <Group><Row1 icon="❓" tint="#ffe9cf" title={tr("s2.help")} value={`v${version}`} onPress={() => setPage("help")} last /></Group>
       <Pressable onPress={async () => { if (!(await requestSignOut())) setToast(tr("offline.logoutBlocked")); }} accessibilityRole="button" style={{ minHeight: 52, alignItems: "center", justifyContent: "center", borderRadius: 16, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line }}>
         <Text style={{ fontSize: FONT.body, fontWeight: "800", color: t.due }}>{tr("common.logout")}</Text>

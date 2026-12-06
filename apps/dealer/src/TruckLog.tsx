@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { onLive } from "./live";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { foldDevanagari, monthStart, type FormKind, type TruckDraft, rupeesToPaise, tripCost, truckSummary, weekStart, type TruckTrip } from "@munim/ledger-core";
 import { cancelTruckTrip, loadTruckTrips, saveTruckTrips, updateTruckTrip, type PartyRow, type TruckInput } from "./data";
@@ -30,6 +31,7 @@ export function TruckLog({ businessId, business, parties, onClose, voice, onForm
   const [period, setPeriod] = useState<Period>("month");
   const reload = useCallback(async () => { try { setTrips(await loadTruckTrips()); setErr(""); } catch (e: any) { setErr(fe(e)); } }, []);
   useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => onLive(() => { void reload(); }), [reload]);
   const [prefill, setPrefill] = useState<{ id: number; draft: TruckDraft } | null>(null);
   const lastVoice = useRef(0);
   useEffect(() => {

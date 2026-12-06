@@ -27,6 +27,7 @@
     "expo-speech": "~58.0.3",
     "expo-speech-recognition": "^58.0.1",
     "expo-status-bar": "~58.0.4",
+    "fflate": "^0.8.3",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-native": "^0.88.1",
