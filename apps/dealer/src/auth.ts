@@ -16,10 +16,18 @@ export async function sendCode(email: string): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false } });
   if (error) throw new Error(error.message);
 }
-export async function verifyCode(email: string, code: string): Promise<void> {
-  const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: "email" });
+export async function verifyCode(email: string, code: string, kind: "email" | "signup" = "email"): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: kind });
+  if (error) throw new Error(error.message);
+  void enableCodeLogin(); // the first proven code login makes the code compulsory for everyone, from then on
+}
+/** A new account: Supabase emails a confirmation code, the same kind of code. */
+export async function resendSignupCode(email: string): Promise<void> {
+  const { error } = await supabase.auth.resend({ type: "signup", email: email.trim() });
   if (error) throw new Error(error.message);
 }
+/** Tells the database that a code login worked; it then requires a code for every login (never before, so nobody is locked out by a wrong set-up). */
+export async function enableCodeLogin(): Promise<void> { try { await supabase.rpc("enable_code_login"); } catch { /* migration not run yet */ } }
 
 // After "Forgot password" the person must choose a new password before anything else.
 let mustSet = false; const subs = new Set<() => void>();
@@ -39,9 +47,6 @@ export interface SecurityStatus { required: boolean; codeOk: boolean }
 /** null = the database does not have the login-code migration yet. */
 export async function securityStatus(): Promise<SecurityStatus | null> {
   try { const r = await supabase.rpc("security_status"); return r.error ? null : (r.data as SecurityStatus); } catch { return null; }
-}
-export async function setRequireCode(on: boolean): Promise<void> {
-  const r = await supabase.rpc("set_require_email_code", { p: on }); if (r.error) throw new Error(r.error.message);
 }
 /** When the code is required but this session started with a password only, log out (nothing the phone saved is lost; it uploads after the next login). */
 export async function enforceCode(): Promise<void> {

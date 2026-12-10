@@ -1,6 +1,5 @@
 import { sarvamOn, sarvamListen, sarvamCall } from "./voice/sarvam";
 import { PasswordForm } from "./PasswordForm";
-import { securityStatus, setRequireCode, type SecurityStatus } from "./auth";
 import { downloadBackup } from "./backupFile";
 import { supabase } from "./supabase";
 import { useEffect, useState, type ReactNode } from "react";
@@ -17,7 +16,7 @@ import { shareText } from "./share";
 import { FONT, HEAD, useTheme, useThemeMode } from "./theme";
 import { Btn, Field } from "./ui";
 
-type Page = null | "profile" | "voice" | "language" | "dark" | "password" | "security" | "help";
+type Page = null | "profile" | "voice" | "language" | "dark" | "password" | "help";
 interface Props {
   onBack: () => void; businessId: string; tagline: string; business: string; assistantName: string; onSaved: () => void;
   handsFree: boolean; onHandsFree: (on: boolean) => void;
@@ -44,8 +43,8 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
   const [ask, setAsk] = useState<Exclude<Page, null> | "main" | "exit" | null>(null);
   const [diagNote, setDiagNote] = useState("");
   const online = useReachable();
-  const [myEmail, setMyEmail] = useState(""); const [sec, setSec] = useState<SecurityStatus | null | undefined>(undefined);
-  useEffect(() => { void supabase.auth.getSession().then(({ data }) => setMyEmail(data.session?.user.email ?? "")); void securityStatus().then(setSec); }, [page]);
+  const [myEmail, setMyEmail] = useState("");
+  useEffect(() => { void supabase.auth.getSession().then(({ data }) => setMyEmail(data.session?.user.email ?? "")); }, [page]);
   const { pending, failed } = useOutbox();
   const version = Constants.expoConfig?.version ?? "?";
   const langName = (k: string) => LANGS.find((l) => l.k === k)?.label ?? "";
@@ -103,8 +102,7 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
         <Row1 icon="🌙" tint="#e8e0ff" title={tr("s2.dark")} value={mode === "system" ? tr("s2.darkSys") : mode === "dark" ? tr("s2.on") : tr("s2.off")} onPress={() => setPage("dark")} last />
       </Group>
       <Group>
-        <Row1 icon="🔑" tint="#ffe9cf" title={tr("pw.change")} onPress={() => setPage("password")} />
-        <Row1 icon="🛡" tint="#dff3e4" title={tr("sec.title")} value={sec === undefined ? "" : sec === null ? tr("sec.missing") : sec.required ? tr("sec.on") : tr("sec.off")} onPress={() => setPage("security")} last />
+        <Row1 icon="🔑" tint="#ffe9cf" title={tr("pw.change")} onPress={() => setPage("password")} last />
       </Group>
       <Group><Row1 icon="💾" tint="#dff3e4" title={tr("bk.title")} value={busyBk ? tr("bk.busy") : tr("bk.value")} onPress={async () => { if (busyBk) return; setBusyBk(true); try { await downloadBackup(); setToast(tr("bk.done")); } catch { setToast(tr("bk.fail")); } setBusyBk(false); setTimeout(() => setToast(""), 2500); }} /></Group>
       <Group><Row1 icon="❓" tint="#ffe9cf" title={tr("s2.help")} value={`v${version}`} onPress={() => setPage("help")} last /></Group>
@@ -150,12 +148,6 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
     body = (<Group>{LANGS.map((l, i) => <Tick key={l.k} label={l.label} on={ui === l.k} onPress={() => setUi(l.k)} last={i === LANGS.length - 1} />)}</Group>);
   } else if (page === "password") {
     body = <PasswordForm email={myEmail} onDone={() => { setPage(null); setToast(tr("pw.saved")); setTimeout(() => setToast(""), 2000); }} />;
-  } else if (page === "security") {
-    body = (<>
-      <Text style={{ fontFamily: HEAD, fontSize: FONT.body + 2, color: t.ink }}>{sec === null ? tr("sec.missing") : sec?.required ? tr("sec.on") : tr("sec.off")}</Text>
-      {sec && !sec.required && !sec.codeOk ? <Text style={{ fontSize: FONT.small, color: t.muted }}>{tr("sec.needCode")}</Text> : null}
-      {sec ? <Btn label={sec.required ? tr("sec.turnOff") : tr("sec.turnOn")} disabled={!sec.required && !sec.codeOk} onPress={async () => { try { await setRequireCode(!sec.required); setSec(await securityStatus()); setToast(tr("sec.changed")); setTimeout(() => setToast(""), 1800); } catch { setToast(tr("sec.needCode")); setTimeout(() => setToast(""), 2500); } }} /> : null}
-    </>);
   } else if (page === "dark") {
     body = (<Group>
       <Tick label={tr("s2.darkSys")} on={mode === "system"} onPress={() => setMode("system")} />
@@ -172,7 +164,7 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
     </>);
   }
 
-  const heading = page === null ? tr("set.title") : page === "profile" ? tr("s2.profile") : page === "voice" ? tr("s2.voice") : page === "language" ? tr("s2.lang") : page === "dark" ? tr("s2.dark") : page === "password" ? tr("pw.change") : page === "security" ? tr("sec.title") : tr("s2.help");
+  const heading = page === null ? tr("set.title") : page === "profile" ? tr("s2.profile") : page === "voice" ? tr("s2.voice") : page === "language" ? tr("s2.lang") : page === "dark" ? tr("s2.dark") : page === "password" ? tr("pw.change") : tr("s2.help");
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>

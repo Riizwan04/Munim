@@ -338,6 +338,7 @@ export const en = {
   "s2.darkOff": "Off",
   "s2.darkOn": "On",
   "s2.help": "Help",
+  "login.signupLogin": "Account created. Log in with your email and password; a code will be emailed.",
   "login.wrongPw": "Wrong email or password.",
   "login.forgot": "Forgot password?",
   "login.sendCode": "Send code",

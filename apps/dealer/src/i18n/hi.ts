@@ -327,6 +327,7 @@ export const hi: Record<Key, string> = {
   "s2.darkOff": "बंद",
   "s2.darkOn": "चालू",
   "s2.help": "मदद",
+  "login.signupLogin": "अकाउंट बन गया। ईमेल और पासवर्ड से लॉग इन करें; कोड ईमेल पर आएगा।",
   "login.wrongPw": "ईमेल या पासवर्ड गलत है।",
   "login.forgot": "पासवर्ड भूल गए?",
   "login.sendCode": "कोड भेजें",

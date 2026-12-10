@@ -2,7 +2,7 @@ import { LogoWord } from "./Logo";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { cleanCode, codeLooksComplete, isValidEmail, passwordIssues } from "@munim/ledger-core";
-import { checkPassword, sendCode, setMustSetPassword, verifyCode } from "./auth";
+import { checkPassword, resendSignupCode, sendCode, setMustSetPassword, verifyCode } from "./auth";
 import { supabase } from "./supabase";
 import { useI18n } from "./i18n";
 import { FONT, useTheme } from "./theme";
@@ -26,7 +26,7 @@ export function Login() {
   const reset = (m: Mode) => { setMode(m); setStep("creds"); setErr(""); setInfo(""); setCode(""); };
 
   async function send() {
-    await sendCode(email); setStep("code"); setCode(""); setWait(30); setInfo(tr("login.codeSent"));
+    if (mode === "signup") await resendSignupCode(email); else await sendCode(email); setStep("code"); setCode(""); setWait(30); setInfo(tr("login.codeSent"));
   }
   async function go() {
     setErr(""); setInfo("");
@@ -37,7 +37,8 @@ export function Login() {
       if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
         if (error) setErr(error.message);
-        else if (!data.session) setInfo(tr("login.confirmEmail")); // email confirmation is on: no session until confirmed
+        else if (data.session) { await supabase.auth.signOut(); setInfo(tr("login.signupLogin")); setMode("login"); } // confirmation is off in Supabase: log in with a code instead
+        else { setStep("code"); setCode(""); setWait(30); setInfo(tr("login.codeSent")); } // the confirmation code was emailed
       } else if (mode === "forgot") {
         await send();
       } else if (!(await checkPassword(email, password))) {
@@ -50,7 +51,7 @@ export function Login() {
   }
   async function verify() {
     setErr(""); setBusy(true);
-    try { if (mode === "forgot") setMustSetPassword(true); await verifyCode(email, cleanCode(code)); }
+    try { if (mode === "forgot") setMustSetPassword(true); await verifyCode(email, cleanCode(code), mode === "signup" ? "signup" : "email"); }
     catch { setMustSetPassword(false); setErr(tr("login.badCode")); }
     setBusy(false);
   }
