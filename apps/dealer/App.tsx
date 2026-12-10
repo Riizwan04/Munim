@@ -13,6 +13,8 @@ import { AddEntry } from "./src/AddEntry";
 import { EntryDetail } from "./src/EntryDetail";
 import { Ledger } from "./src/Ledger";
 import { Login } from "./src/Login";
+import { PasswordForm } from "./src/PasswordForm";
+import { enforceCode, setMustSetPassword, useMustSetPassword } from "./src/auth";
 import { Voice } from "./src/Voice";
 import { Talk } from "./src/Talk";
 import { Statement } from "./src/Statement";
@@ -78,6 +80,7 @@ function AppInner() {
   const t = useTheme();
   const { scheme } = useThemeMode();
   const { tr, asstChosen } = useI18n();
+  const mustSetPw = useMustSetPassword();
   const desktop = useDesktop();
   const [homeKind, setHomeKind] = useState<PartyKind>("customer");
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -110,6 +113,12 @@ function AppInner() {
   }, [uid]);
   useEffect(() => onSynced(() => { void refresh(); setRev((n) => n + 1); }), [refresh]);
   useEffect(() => { if (session) refresh(); }, [session, refresh]);
+  // The email code can be required: a session that started with the password only is logged out (checked at start and every few minutes)
+  useEffect(() => {
+    if (!uid) return;
+    void enforceCode(); const id = setInterval(() => void enforceCode(), 5 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [uid]);
   // Live: when someone else saves, this screen catches up within a moment (the open form is never reset)
   const screenRef = useRef(screen); screenRef.current = screen;
   useEffect(() => {
@@ -143,6 +152,9 @@ function AppInner() {
   }
   if (session === undefined) body = <View style={{ flex: 1, justifyContent: "center" }}><ActivityIndicator /></View>;
   else if (!session) body = <Login />;
+  else if (mustSetPw) body = (
+    <View style={{ flex: 1, justifyContent: "center", gap: 14, padding: 24, backgroundColor: t.bg }}><Text style={{ fontSize: 22, fontWeight: "800", color: t.ink }}>{tr("pw.setNew")}</Text><PasswordForm email={session.user.email ?? ""} onDone={() => setMustSetPassword(false)} /></View>
+  );
   else if (data && !data.businessId) body = <Onboarding onDone={refresh} />;
   else if (data && data.businessId && (!data.assistantName || asstChosen === false)) body = <AssistantSetup businessId={data.businessId} onDone={refresh} />;
   else if (screen.name === "reminders" && data)

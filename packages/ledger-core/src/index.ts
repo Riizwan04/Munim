@@ -38,3 +38,4 @@ export * from "./qty";
 export * from "./ocrPage";
 export * from "./staff";
 export * from "./backup";
+export * from "./password";

@@ -8,6 +8,7 @@ const url = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? "").trim();
 const key = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "").trim();
 
 /** Empty when the app is configured correctly; otherwise what is wrong (shown on a setup screen instead of a cryptic browser error). */
+export const supabaseUrl = url, supabaseKey = key;
 export const configProblems = checkSupabaseConfig(url, key);
 
 /** Every request reports whether the network answered, which is how the app knows it is online or offline. */
