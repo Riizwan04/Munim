@@ -11,6 +11,7 @@ export * from "./understand";
 export * from "./stats";
 export * from "./presets";
 export * from "./statement";
+export * from "./period";
 export * from "./phonetic";
 export * from "./reports";
 export * from "./importPage";

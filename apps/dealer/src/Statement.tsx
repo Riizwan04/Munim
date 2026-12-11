@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
-import { buildStatement, linkMessage, statementHtml, statementText, statementUrl, type Lang } from "@munim/ledger-core";
+import { buildStatement, linkMessage, resolvePeriod, statementHtml, statementText, statementUrl, type Lang, type PeriodKind } from "@munim/ledger-core";
 import { createStatementLink, loadStatementData, loadStatementLinks, revokeStatementLink, webOrigin, type LinkRow, type PartyRow, type StatementData } from "./data";
 import { localToday } from "./dates";
 import { StatementCard } from "./StatementCard";
@@ -8,16 +8,7 @@ import { sendWhatsApp, shareText, sharePdf } from "./share";
 import { useI18n } from "./i18n";
 import { fe } from "./errors";
 import { FONT, useTheme, HEAD } from "./theme";
-import { Btn, Chip, Row, Section } from "./ui";
-
-type Period = "month" | "30" | "all";
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-function fromDate(p: Period): string | undefined {
-  const now = new Date();
-  if (p === "month") return iso(new Date(now.getFullYear(), now.getMonth(), 1));
-  if (p === "30") { const d = new Date(now); d.setDate(d.getDate() - 30); return iso(d); }
-  return undefined;
-}
+import { Btn, Chip, Field, Row, Section } from "./ui";
 
 /** Statement for one party (FR-51/62): choose period, site and language, then send on WhatsApp, share, or make a PDF. */
 export function Statement({ party, onBack }: { party: PartyRow; onBack: () => void }) {
@@ -25,7 +16,9 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
   const { tr, ui } = useI18n();
   const [data, setData] = useState<StatementData | null>(null);
   const [err, setErr] = useState("");
-  const [period, setPeriod] = useState<Period>("month");
+  const [period, setPeriod] = useState<PeriodKind>("month");
+  const [cFrom, setCFrom] = useState(""); const [cTo, setCTo] = useState("");
+  const range = useMemo(() => resolvePeriod(period, localToday(), { from: cFrom, to: cTo }), [period, cFrom, cTo]);
   const siteId = null;          // the statement is always for the whole account
   const lang: Lang = ui;        // written matter follows the one written-language setting (English unless changed in Settings)
   const [note, setNote] = useState("");
@@ -38,8 +31,8 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
 
   const stmt = useMemo(() => data && buildStatement({
     businessName: data.businessName, partyName: party.name, opening: party.opening, entries: data.entries,
-    materialNames: data.materialNames, siteNames: data.siteNames, from: fromDate(period), to: localToday(), siteId, lang, showExtra: party.extraOnStatement,
-  }), [data, party, period, siteId, lang]);
+    materialNames: data.materialNames, siteNames: data.siteNames, from: range.from, to: range.to, siteId, lang, showExtra: party.extraOnStatement,
+  }), [data, party, range, siteId, lang]);
 
   if (err) return <Text style={{ color: t.due, padding: 16 }}>{err}</Text>;
   if (!data || !stmt) return <ActivityIndicator style={{ flex: 1 }} />;
@@ -64,10 +57,21 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
         <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{tr("st.title")}</Text>
         <Section title={tr("st.period")}>
           <Row>
+            <Chip label={tr("st.week")} on={period === "week"} onPress={() => setPeriod("week")} />
             <Chip label={tr("st.month")} on={period === "month"} onPress={() => setPeriod("month")} />
             <Chip label={tr("st.30")} on={period === "30"} onPress={() => setPeriod("30")} />
             <Chip label={tr("st.all")} on={period === "all"} onPress={() => setPeriod("all")} />
+            <Chip label={tr("st.custom")} on={period === "custom"} onPress={() => setPeriod("custom")} />
           </Row>
+          {period === "custom" ? (
+            <View style={{ gap: 6 }}>
+              <Row wrap={false}>
+                <Field label={`${tr("st.from")} (YYYY-MM-DD)`} nativeID="st-from" value={cFrom} onChangeText={setCFrom} autoCapitalize="none" placeholder="2026-04-01" />
+                <Field label={`${tr("st.to")} (YYYY-MM-DD)`} nativeID="st-to" value={cTo} onChangeText={setCTo} autoCapitalize="none" placeholder={localToday()} />
+              </Row>
+              {range.error ? <Text style={{ color: t.due, fontSize: FONT.small }}>{tr(range.error === "order" ? "st.order" : "st.badDate")}</Text> : null}
+            </View>
+          ) : null}
         </Section>
 
         <StatementCard stmt={stmt} emptyText={tr("st.empty")} />
