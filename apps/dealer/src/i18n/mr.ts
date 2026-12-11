@@ -56,6 +56,7 @@ export const mr: Record<Key, string> = {
   "rem.yes": "होय, पाठवले", "rem.notSent": "पाठवले नाही", "rem.doneTitle": "झाले", "rem.doneBody": "{a} जणांना आठवण दिली, {b} वगळले.",
   "rem.logFail": "{n} ची नोंद सेव्ह झाली नाही (डेटाबेस सेटअप बाकी आहे).", "rem.daysOverdue": "{n} दिवसांपासून बाकी",
   "it.title": "माल", "it.new": "+ नवा", "it.empty": "अजून एकही माल नाही. \"+ नवा\" ने जोडा.", "it.editTitle": "माल बदला", "it.newTitle": "नवा माल",
+  "it.more": "आणखी", "it.less": "कमी",
   "it.name": "नाव", "it.category": "प्रकार (उदा. सिमेंट)", "it.units": "कोणत्या युनिटमध्ये विकला जातो? (एक किंवा जास्त)",
   "it.local": "इतर नावे",
   "pe.back": "‹ मागे", "pe.title": "पार्टीची माहिती", "pe.name": "नाव", "pe.phone": "फोन", "pe.nick": "हाक मारण्याची नावे (स्वल्पविरामाने)",

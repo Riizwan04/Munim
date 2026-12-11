@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import { Pressable, Text, TextInput, View, type TextInputProps } from "react-native";
 import { FONT, HEAD, useTheme } from "./theme";
 
-export function Chip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
+export function Chip({ label, on, onPress, small }: { label: string; on?: boolean; onPress: () => void; small?: boolean }) {
   const t = useTheme();
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!on }}
-      style={{ minHeight: 46, paddingHorizontal: 16, justifyContent: "center", borderRadius: 23, borderWidth: 1.5, borderColor: on ? t.accent : t.line, backgroundColor: on ? t.accent : t.surface }}>
-      <Text style={{ fontSize: FONT.body - 1, fontWeight: "600", color: on ? t.accentFg : t.fg }}>{label}</Text>
+      style={{ minHeight: small ? 38 : 46, paddingHorizontal: small ? 12 : 16, justifyContent: "center", borderRadius: small ? 19 : 23, borderWidth: 1.5, borderColor: on ? t.accent : t.line, backgroundColor: on ? t.accent : t.surface }}>
+      <Text style={{ fontSize: small ? FONT.small : FONT.body - 1, fontWeight: "600", color: on ? t.accentFg : t.fg }} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 }
@@ -45,5 +45,5 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 export const Row = ({ children, wrap = true }: { children: ReactNode; wrap?: boolean }) => (
-  <View style={{ flexDirection: "row", gap: 8, flexWrap: wrap ? "wrap" : "nowrap" }}>{children}</View>
+  <View style={{ flexDirection: "row", gap: 8, rowGap: 8, flexWrap: wrap ? "wrap" : "nowrap" }}>{children}</View>
 );

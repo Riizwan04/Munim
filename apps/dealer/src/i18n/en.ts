@@ -65,6 +65,7 @@ export const en = {
   "rem.logFail": "{n} could not be recorded (database setup pending).", "rem.daysOverdue": "{n} days overdue",
   // items
   "it.title": "Items", "it.new": "+ New", "it.empty": "No items yet. Add one with \"+ New\".", "it.editTitle": "Edit item", "it.newTitle": "New item",
+  "it.more": "More", "it.less": "Less",
   "it.name": "Name", "it.category": "Category (e.g. Cement)", "it.units": "Sold in which units? (one or more)",
   "it.local": "Other names",
   // party edit
