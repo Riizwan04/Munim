@@ -52,6 +52,7 @@ export const en = {
   "voice.fail": "Sorry, say again.",
   "voice.ex1": "Gave Santosh 80 bags JSW at 360 rate for Moira site", "voice.ex2": "Santosh paid 50,000 by UPI", "voice.ex3": "Sold Santosh 2 butti sand at 700, transport 800",
   // statement
+  "set.owner": "Owner name (printed on statements)", "set.address": "Address (printed on statements)", "set.phones": "Mobile numbers (printed on statements)",
   "st.week": "This week", "st.custom": "Custom", "st.from": "From", "st.to": "To", "st.badDate": "Enter real dates as YYYY-MM-DD.", "st.order": "\"From\" must not be after \"To\".",
   "st.title": "Send statement", "st.period": "Period", "st.month": "This month", "st.30": "Last 30 days", "st.all": "All time", "st.site": "Site",
   "st.allSites": "All", "st.lang": "Language of the message", "st.empty": "No entries in this period.", "st.wa": "Send on WhatsApp", "st.share": "Share",

@@ -8,24 +8,28 @@ import type { Entry, PaymentMode } from "./types";
  */
 export type Lang = "hi" | "mr" | "en";
 
+/** The shop's own details printed at the top of a statement. All optional. */
+export interface ShopProfile { owner?: string; address?: string; phones?: string }
 export interface StatementInput {
+  profile?: ShopProfile;
   businessName: string; partyName: string; opening: Paise; entries: Entry[];
   materialNames: Record<string, string>; siteNames: Record<string, string>;
   from?: string; to: string; siteId?: string | null; lang: Lang;
   /** also print each entry's extra fields (vehicle no. …): only for customers who asked for them */ showExtra?: boolean;
 }
 export interface StatementRow {
-  entryId: string; date: string; text: string; site?: string; extra?: string; amount: Paise /* signed: + owes more, − paid/credited */; balance: Paise; kind: "line" | "payment" | "other";
+  entryId: string; date: string; text: string; /** item / quantity / rate of a sale line (for the printed table) */ item?: string; qty?: string; rate?: Paise; site?: string; extra?: string; amount: Paise /* signed: + owes more, − paid/credited */; balance: Paise; kind: "line" | "payment" | "other";
 }
 export interface Statement {
+  profile?: ShopProfile;
   businessName: string; partyName: string; lang: Lang; from?: string; to: string; siteName?: string;
   opening: Paise; rows: StatementRow[]; closing: Paise; totalSales: Paise; totalReceived: Paise;
 }
 
 const L = {
-  hi: { stmt: "Hisaab", opening: "Purana baaki", closing: "Kul baaki", period: "se", received: "Mila", payment: "Bhugtan", charge: "Gaadi bhada / Charge", discount: "Discount", ret: "Wapas", site: "Site", date: "Tareekh", item: "Maal", amount: "Rakam", balance: "Baaki", greet: "Namaste", thanks: "Dhanyavaad!", site_bal: "Site ka baaki", today: "Aaj", forSite: "ke liye", total: "Total", yourBalance: "Aapka kul baaki", received2: "prapt hua", more: "pehle ki entries chhodi gayi hain" },
-  mr: { stmt: "Hisheb", opening: "Juna baaki", closing: "Ekun baaki", period: "pasun", received: "Milale", payment: "Bhugtan", charge: "Gaadi bhada / Charge", discount: "Discount", ret: "Parat", site: "Site", date: "Tareekh", item: "Maal", amount: "Rakkam", balance: "Baaki", greet: "Namaskar", thanks: "Dhanyavaad!", site_bal: "Site cha baaki", today: "Aaj", forSite: "sathi", total: "Ekun", yourBalance: "Tumcha ekun baaki", received2: "milale", more: "adhichya entries vagalya aahet" },
-  en: { stmt: "Statement", opening: "Opening balance", closing: "Total due", period: "to", received: "Received", payment: "Payment", charge: "Transport / Charge", discount: "Discount", ret: "Return", site: "Site", date: "Date", item: "Item", amount: "Amount", balance: "Balance", greet: "Hello", thanks: "Thank you!", site_bal: "Site balance", today: "Today", forSite: "for", total: "Total", yourBalance: "Your total balance", received2: "received", more: "earlier entries omitted" },
+  hi: { qty: "Matra", rate: "Bhaav", goods: "Kul maal aur charge", recv: "Kul mila", forWho: "For", mTo: "M/s.", due: "Kul baaki", stmt: "Hisaab", opening: "Purana baaki", closing: "Kul baaki", period: "se", received: "Mila", payment: "Bhugtan", charge: "Gaadi bhada / Charge", discount: "Discount", ret: "Wapas", site: "Site", date: "Tareekh", item: "Maal", amount: "Rakam", balance: "Baaki", greet: "Namaste", thanks: "Dhanyavaad!", site_bal: "Site ka baaki", today: "Aaj", forSite: "ke liye", total: "Total", yourBalance: "Aapka kul baaki", received2: "prapt hua", more: "pehle ki entries chhodi gayi hain" },
+  mr: { qty: "Pramaan", rate: "Bhaav", goods: "Ekun maal ani charge", recv: "Ekun milale", forWho: "For", mTo: "M/s.", due: "Ekun baaki", stmt: "Hisheb", opening: "Juna baaki", closing: "Ekun baaki", period: "pasun", received: "Milale", payment: "Bhugtan", charge: "Gaadi bhada / Charge", discount: "Discount", ret: "Parat", site: "Site", date: "Tareekh", item: "Maal", amount: "Rakkam", balance: "Baaki", greet: "Namaskar", thanks: "Dhanyavaad!", site_bal: "Site cha baaki", today: "Aaj", forSite: "sathi", total: "Ekun", yourBalance: "Tumcha ekun baaki", received2: "milale", more: "adhichya entries vagalya aahet" },
+  en: { qty: "Qty", rate: "Rate", goods: "Total goods & charges", recv: "Total received", forWho: "For", mTo: "M/s.", due: "Total due", stmt: "Statement", opening: "Opening balance", closing: "Total due", period: "to", received: "Received", payment: "Payment", charge: "Transport / Charge", discount: "Discount", ret: "Return", site: "Site", date: "Date", item: "Item", amount: "Amount", balance: "Balance", greet: "Hello", thanks: "Thank you!", site_bal: "Site balance", today: "Today", forSite: "for", total: "Total", yourBalance: "Your total balance", received2: "received", more: "earlier entries omitted" },
 } as const;
 export const labels = (lang: Lang) => L[lang];
 
@@ -57,12 +61,12 @@ export function buildStatement(inp: StatementInput): Statement {
     const site = e.siteId ? inp.siteNames[e.siteId] : undefined;
     const extraText = inp.showExtra && e.extra ? Object.entries(e.extra).map(([k, v]) => `${k}: ${v}`).join(", ") : undefined;
     let firstRow = true;
-    const push = (text: string, amount: Paise, kind: StatementRow["kind"]) => { bal += amount; rows.push({ entryId: e.id, date: e.date, text, site, ...(firstRow && extraText ? { extra: extraText } : {}), amount, balance: bal, kind }); firstRow = false; };
+    const push = (text: string, amount: Paise, kind: StatementRow["kind"], cols?: { item: string; qty: string; rate: Paise }) => { bal += amount; rows.push({ entryId: e.id, date: e.date, text, ...(cols ?? {}), site, ...(firstRow && extraText ? { extra: extraText } : {}), amount, balance: bal, kind }); firstRow = false; };
     if (e.lines && e.lines.length > 0) {
       for (const l of e.lines) {
         const total = entryEffectOfLine(l.quantity, l.rate, l.gstBp);
         const signed = e.type === "return" ? -total : total;
-        push((e.type === "return" ? `${t.ret}: ` : "") + lineText(inp.materialNames[l.materialId] ?? "Item", l.quantity, l.unit, l.rate), signed, "line");
+        push((e.type === "return" ? `${t.ret}: ` : "") + lineText(inp.materialNames[l.materialId] ?? "Item", l.quantity, l.unit, l.rate), signed, "line", { item: (e.type === "return" ? `${t.ret}: ` : "") + (inp.materialNames[l.materialId] ?? "Item"), qty: `${qty(l.quantity)} ${l.unit}`, rate: l.rate });
         if (signed > 0) sales += signed;
       }
     } else {
@@ -72,7 +76,7 @@ export function buildStatement(inp: StatementInput): Statement {
     }
   }
   return {
-    businessName: inp.businessName, partyName: inp.partyName, lang: inp.lang, from: inp.from, to: inp.to,
+    profile: inp.profile, businessName: inp.businessName, partyName: inp.partyName, lang: inp.lang, from: inp.from, to: inp.to,
     siteName: siteOnly ? inp.siteNames[inp.siteId!] : undefined, opening, rows, closing: bal, totalSales: sales, totalReceived: received,
   };
 }
@@ -118,19 +122,48 @@ export function entryMessage(a: {
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-/** Printable statement page (used for the PDF). Same rows as the text version. */
+const dmy = (iso: string) => `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}`;
+/** Totals shown under the table: goods and charges (returns and discounts already taken off), money received, and the opening balance. */
+export function statementTotals(s: Statement): { goods: Paise; received: Paise } {
+  let goods = 0, received = 0;
+  for (const r of s.rows) { if (r.kind === "payment") received += -r.amount; else goods += r.amount; }
+  return { goods, received };
+}
+/** Printable statement page (used for the PDF): shop header, STATEMENT, M/s <customer>, Date / Item / Qty / Rate / Amount table, received in green, Total due, signature. */
 export function statementHtml(s: Statement): string {
   const t = L[s.lang];
-  const rupee = (p: Paise) => (p < 0 ? `− ${formatINR(-p)}` : formatINR(p));
-  const rows = s.rows.map((r) => `<tr><td>${dm(r.date)}</td><td>${esc(r.text)}${r.site ? ` <small>[${esc(r.site)}]</small>` : ""}${r.extra ? ` <small>(${esc(r.extra)})</small>` : ""}</td><td class="n${r.amount < 0 ? " g" : ""}">${rupee(r.amount)}</td><td class="n">${formatINR(r.balance)}</td></tr>`).join("");
+  const money = (p: Paise) => (p < 0 ? `− ${formatINR(-p)}` : formatINR(p));
+  const { goods, received } = statementTotals(s);
+  const rows = s.rows.map((r) => {
+    const pay = r.kind === "payment";
+    const item = r.item ?? r.text;
+    return `<tr${pay ? ' class="pay"' : ""}><td>${dmy(r.date)}</td><td>${esc(item)}${r.site ? ` <small>[${esc(r.site)}]</small>` : ""}${r.extra ? ` <small>(${esc(r.extra)})</small>` : ""}</td><td class="n">${r.qty ? esc(r.qty) : ""}</td><td class="n">${r.rate !== undefined ? formatINR(r.rate) : ""}</td><td class="n">${money(r.amount)}</td></tr>`;
+  }).join("");
+  const pr = s.profile ?? {};
+  const head = [pr.owner ? `<b>Prop. ${esc(pr.owner)}</b>` : "", pr.address ? esc(pr.address) : ""].filter(Boolean).join("<br>");
+  const period = s.from ? `${dmy(s.from)} ${t.period} ${dmy(s.to)}` : `${t.period} ${dmy(s.to)}`;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-body{font:14px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;color:#1d2433;padding:24px}h1{margin:0;font-size:22px;color:#1f3a8a}h2{margin:4px 0 16px;font-size:16px;font-weight:600}
-table{border-collapse:collapse;width:100%}th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#5d6678;border-bottom:2px solid #1f3a8a;padding:6px}
-td{padding:7px 6px;border-bottom:1px solid #e6e9e1}.n{text-align:right;font-variant-numeric:tabular-nums}.g{color:#1b7a3a}tr.tot td{border-top:2px solid #1f3a8a;font-weight:700;font-size:16px}small{color:#5d6678}</style></head><body>
-<h1>${esc(s.businessName)}</h1><h2>${t.stmt}: ${esc(s.partyName)}${s.siteName ? ` (${t.site}: ${esc(s.siteName)})` : ""}${s.from ? ` · ${dm(s.from)} ${t.period} ${dm(s.to)}` : ""}</h2>
-<table><thead><tr><th>${t.date}</th><th>${t.item}</th><th class="n">${t.amount}</th><th class="n">${t.balance}</th></tr></thead><tbody>
-<tr><td></td><td><b>${t.opening}</b></td><td></td><td class="n"><b>${formatINR(s.opening)}</b></td></tr>${rows}
-<tr class="tot"><td></td><td>${s.siteName ? t.site_bal : t.closing}</td><td></td><td class="n">${formatINR(s.closing)}</td></tr></tbody></table></body></html>`;
+*{box-sizing:border-box}body{margin:0;padding:28px 36px;font:13.5px/1.4 Arial,Helvetica,sans-serif;color:#111}
+.top{display:flex;justify-content:space-between;font-size:12px;color:#444}h1{margin:10px 0 2px;text-align:center;font-size:28px;letter-spacing:1px;color:#0b2d6b}
+.sub{text-align:center;font-size:13px;line-height:1.5}.rule{border-top:3px double #0b2d6b;margin:14px 0}
+.box{display:inline-block;border:2px solid #0b2d6b;color:#0b2d6b;font-weight:700;letter-spacing:3px;padding:5px 26px;font-size:16px;text-transform:uppercase}
+.meta{display:flex;justify-content:space-between;align-items:flex-end;margin:14px 0 12px}.meta b{font-size:16px}.per{font-size:13px;text-align:right}
+table{width:100%;border-collapse:collapse}th{background:#0b2d6b;color:#fff;padding:7px 8px;text-align:left;border:1px solid #0b2d6b}td{padding:6px 8px;border:1px solid #999}
+.n,th.n{text-align:right}tr.open td{background:#f1f4fa;font-weight:700}tr.pay td{color:#0a7a2f;background:#eaf7ee;font-weight:700}small{color:#555}
+.sum{display:flex;justify-content:flex-end;margin-top:12px}.sum table{width:340px}.sum td{border:1px solid #999}.sum .g td{color:#0a7a2f;font-weight:700}
+.due{display:flex;justify-content:flex-end;margin-top:12px}.due div{border:2px solid #0b2d6b;padding:10px 20px;font-size:17px;font-weight:700;color:#0b2d6b}
+.sign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:60px;font-size:13px}.sign .line{border-top:1px solid #111;padding-top:6px;width:240px;text-align:center}
+</style></head><body>
+<div class="top"><span>${t.date}: ${dmy(s.to)}</span><span>${pr.phones ? `Mob: ${esc(pr.phones)}` : ""}</span></div>
+<h1>M/s ${esc(s.businessName.toUpperCase())}</h1><div class="sub">${head}</div><div class="rule"></div>
+<div style="text-align:center"><span class="box">${esc(t.stmt)}</span></div>
+<div class="meta"><div>${t.mTo} <b>${esc(s.partyName)}</b>${s.siteName ? `<br><small>${t.site}: ${esc(s.siteName)}</small>` : ""}</div><div class="per">${period}</div></div>
+<table><thead><tr><th style="width:92px">${t.date}</th><th>${t.item}</th><th class="n" style="width:90px">${t.qty}</th><th class="n" style="width:90px">${t.rate} (₹)</th><th class="n" style="width:130px">${t.amount} (₹)</th></tr></thead><tbody>
+<tr class="open"><td></td><td>${t.opening}</td><td></td><td></td><td class="n">${money(s.opening)}</td></tr>${rows}</tbody></table>
+<div class="sum"><table><tr><td>${t.goods}</td><td class="n">${money(goods)}</td></tr><tr class="g"><td>${t.recv}</td><td class="n">${money(-received)}</td></tr><tr><td>${t.opening}</td><td class="n">${money(s.opening)}</td></tr></table></div>
+<div class="due"><div>${s.siteName ? t.site_bal : t.due}: ${formatINR(s.closing)}</div></div>
+<div class="sign"><div>${t.thanks}</div><div class="line">${t.forWho} ${pr.owner ? `Prop. ${esc(pr.owner)}` : esc(s.businessName)}</div></div>
+</body></html>`;
 }
 
 /** Polite payment reminder text (PRD §10). UPI pay link / statement link will be added when those exist. */

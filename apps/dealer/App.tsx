@@ -167,7 +167,7 @@ function AppInner() {
   else if (screen.name === "truck" && data) body = <TruckLog businessId={data.businessId} business={data.business} parties={data.parties} voice={voiceForm} onFormOpen={setFormHint} onClose={() => setScreen({ name: "parties" })} />;
   else if (screen.name === "staff" && data) body = <Staff businessId={data.businessId} business={data.business} onClose={() => setScreen({ name: "parties" })} />;
   else if (screen.name === "reports") body = <Reports key={rev} onImport={() => setScreen({ name: "import" })} onGo={(k) => setScreen(k === "book" ? { name: "dailyBook" } : k === "truck" ? { name: "truck" } : k === "staff" ? { name: "staff" } : { name: "rickshaws" })} />;
-  else if (screen.name === "settings") body = <Settings onBack={() => setScreen({ name: "parties" })} businessId={data?.businessId ?? ""} tagline={data?.tagline ?? ""} business={data?.business ?? ""} assistantName={data?.assistantName ?? ""} onSaved={refresh} handsFree={handsFree} onHandsFree={changeHandsFree} />;
+  else if (screen.name === "settings") body = <Settings onBack={() => setScreen({ name: "parties" })} businessId={data?.businessId ?? ""} tagline={data?.tagline ?? ""} profile={data?.profile} business={data?.business ?? ""} assistantName={data?.assistantName ?? ""} onSaved={refresh} handsFree={handsFree} onHandsFree={changeHandsFree} />;
   else if (screen.name === "statement")
     body = <Statement party={fresh(screen.party)!} onBack={() => setScreen({ name: "ledger", party: screen.party })} />;
   else if (screen.name === "partyEdit")

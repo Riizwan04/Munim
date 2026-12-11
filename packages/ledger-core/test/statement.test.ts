@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildStatement, statementText, statementHtml, entryMessage, partyBalance, rupeesToPaise as R, toMilliQty, type Entry } from "../src/index";
+import { buildStatement, statementText, statementHtml, statementTotals, entryMessage, partyBalance, rupeesToPaise as R, toMilliQty, type Entry } from "../src/index";
 
 const L = (materialId: string, bags: number, rate: number) => ({ materialId, quantity: toMilliQty(bags), unit: "bag", rate: R(rate) });
 const entries: Entry[] = [
@@ -88,5 +88,27 @@ describe("reminder message", () => {
   it("leaves out the age when unknown or zero", () => {
     expect(reminderMessage({ ...a, lang: "hi", overdueDays: null })).not.toContain("purani");
     expect(reminderMessage({ ...a, lang: "hi", overdueDays: 0 })).not.toContain("purani");
+  });
+});
+
+describe("statement page totals", () => {
+  it("opening + goods - received = closing, and rows carry item/qty/rate", () => {
+    const e = (id: string, type: any, date: string, extra: any): any => ({ id, partyId: "p", type, date, status: "active", ...extra });
+    const st = buildStatement({
+      businessName: "R.R Enterprises", partyName: "Ramesh", opening: 1250000, lang: "en", to: "2026-12-11",
+      materialNames: { m1: "JSW Cement" }, siteNames: {},
+      entries: [
+        e("1", "sale", "2026-12-02", { lines: [{ materialId: "m1", quantity: 80000, unit: "bag", rate: 36000 }] }),
+        e("2", "payment", "2026-12-05", { amount: 2000000, paymentMode: "upi" }),
+        e("3", "return", "2026-12-10", { lines: [{ materialId: "m1", quantity: 5000, unit: "bag", rate: 36000 }] }),
+      ],
+    });
+    expect(st.rows[0]).toMatchObject({ item: "JSW Cement", qty: "80 bag", rate: 36000 });
+    const { goods, received } = statementTotals(st);
+    expect(goods).toBe(2880000 - 180000); expect(received).toBe(2000000);
+    expect(st.opening + goods - received).toBe(st.closing);
+    const html = statementHtml({ ...st, profile: { owner: "Raju R. Sanadi", address: "Molloca - Merces, Goa", phones: "9923568545 / 9021637830" } });
+    expect(html).toContain("Prop. Raju R. Sanadi"); expect(html).toContain("Molloca - Merces, Goa"); expect(html).toContain("9923568545");
+    expect(html).toContain("JSW Cement"); expect(html).toContain('class="pay"'); expect(html).not.toMatch(/gst/i);
   });
 });

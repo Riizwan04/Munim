@@ -30,7 +30,7 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
   useEffect(() => { loadStatementData(party.id).then(setData).catch((e) => setErr(fe(e))); }, [party.id]);
 
   const stmt = useMemo(() => data && buildStatement({
-    businessName: data.businessName, partyName: party.name, opening: party.opening, entries: data.entries,
+    profile: data.profile, businessName: data.businessName, partyName: party.name, opening: party.opening, entries: data.entries,
     materialNames: data.materialNames, siteNames: data.siteNames, from: range.from, to: range.to, siteId, lang, showExtra: party.extraOnStatement,
   }), [data, party, range, siteId, lang]);
 

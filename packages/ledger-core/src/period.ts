@@ -5,7 +5,7 @@ export interface Period { from?: string; to: string; error?: "badDate" | "order"
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const pad = (n: number) => String(n).padStart(2, "0");
 const fmt = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-const parse = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const parse = (s: string) => new Date(Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10))));
 /** a real calendar date (rejects 2026-02-31) */
 export function isRealDate(s: string): boolean {
   if (!ISO.test(s)) return false;

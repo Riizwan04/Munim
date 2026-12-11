@@ -5,7 +5,8 @@ import { supabase } from "./supabase";
 import { useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import Constants from "expo-constants";
-import { saveAssistantName, saveBusinessName, saveTagline } from "./data";
+import { saveAssistantName, saveBusinessName, saveProfile, saveTagline } from "./data";
+import type { ShopProfile } from "@munim/ledger-core";
 import { recent, report } from "./diagnostics";
 import { LANGS, useI18n } from "./i18n";
 import { Avatar } from "./Logo";
@@ -18,7 +19,7 @@ import { Btn, Field } from "./ui";
 
 type Page = null | "profile" | "voice" | "language" | "dark" | "password" | "help";
 interface Props {
-  onBack: () => void; businessId: string; tagline: string; business: string; assistantName: string; onSaved: () => void;
+  onBack: () => void; businessId: string; tagline: string; profile?: ShopProfile; business: string; assistantName: string; onSaved: () => void;
   handsFree: boolean; onHandsFree: (on: boolean) => void;
 }
 
@@ -27,7 +28,7 @@ interface Props {
  * Choices (language, dark mode, hands-free) apply the moment you tap. Typing a name shows one "Save changes" bar only while there is
  * something to save; leaving with unsaved changes asks first.
  */
-export function Settings({ onBack, businessId, tagline, business, assistantName, onSaved, handsFree, onHandsFree }: Props) {
+export function Settings({ onBack, businessId, tagline, profile, business, assistantName, onSaved, handsFree, onHandsFree }: Props) {
   const [voiceNote, setVoiceNote] = useState("");
   const [busyBk, setBusyBk] = useState(false);
   const t = useTheme();
@@ -37,7 +38,8 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
   const [biz, setBiz] = useState(business);
   const [tag, setTag] = useState(tagline);
   const [aName, setAName] = useState(assistantName);
-  const [base, setBase] = useState({ biz: business, tag: tagline, name: assistantName }); // what is saved right now (updated at once on Save)
+  const [owner, setOwner] = useState(profile?.owner ?? ""); const [addr, setAddr] = useState(profile?.address ?? ""); const [phones, setPhones] = useState(profile?.phones ?? "");
+  const [base, setBase] = useState({ biz: business, tag: tagline, name: assistantName, owner: profile?.owner ?? "", addr: profile?.address ?? "", phones: profile?.phones ?? "" }); // what is saved right now (updated at once on Save)
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
   const [ask, setAsk] = useState<Exclude<Page, null> | "main" | "exit" | null>(null);
@@ -49,20 +51,20 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
   const version = Constants.expoConfig?.version ?? "?";
   const langName = (k: string) => LANGS.find((l) => l.k === k)?.label ?? "";
 
-  const dirty = (page === "profile" && (biz.trim() !== base.biz || tag.trim() !== base.tag)) || (page === "voice" && aName.trim() !== base.name);
+  const dirty = (page === "profile" && (biz.trim() !== base.biz || tag.trim() !== base.tag || owner.trim() !== base.owner || addr.trim() !== base.addr || phones.trim() !== base.phones)) || (page === "voice" && aName.trim() !== base.name);
   const valid = page === "profile" ? biz.trim().length >= 2 : page === "voice" ? aName.trim().length >= 2 : true;
 
   async function save(): Promise<boolean> {
     if (!dirty || !valid) return true;
     setBusy(true);
     try {
-      if (page === "profile") { if (biz.trim() !== base.biz) await saveBusinessName(businessId, biz); if (tag.trim() !== base.tag) await saveTagline(businessId, tag); }
+      if (page === "profile") { if (biz.trim() !== base.biz) await saveBusinessName(businessId, biz); if (tag.trim() !== base.tag) await saveTagline(businessId, tag); if (owner.trim() !== base.owner || addr.trim() !== base.addr || phones.trim() !== base.phones) await saveProfile(businessId, { owner, address: addr, phones }); }
       if (page === "voice") await saveAssistantName(businessId, aName);
-      setBase({ biz: biz.trim(), tag: tag.trim(), name: aName.trim() }); onSaved(); setToast(tr("set.saved")); setTimeout(() => setToast(""), 1800);
+      setBase({ biz: biz.trim(), tag: tag.trim(), name: aName.trim(), owner: owner.trim(), addr: addr.trim(), phones: phones.trim() }); onSaved(); setToast(tr("set.saved")); setTimeout(() => setToast(""), 1800);
       setBusy(false); return true;
     } catch { setToast(tr("set.taglineFail")); setBusy(false); return false; }
   }
-  function discard() { setBiz(base.biz); setTag(base.tag); setAName(base.name); }
+  function discard() { setBiz(base.biz); setTag(base.tag); setAName(base.name); setOwner(base.owner); setAddr(base.addr); setPhones(base.phones); }
   function leave(to: Exclude<Page, null> | "main" | "exit") { if (to === "exit") onBack(); else setPage(to === "main" ? null : to); }
   function go(to: Exclude<Page, null> | "main" | "exit") { if (dirty) { setAsk(to); return; } leave(to); }
 
@@ -115,6 +117,9 @@ export function Settings({ onBack, businessId, tagline, business, assistantName,
       <View style={{ alignItems: "center", gap: 10, paddingVertical: 6 }}><Avatar name={biz || "?"} size={84} /></View>
       <Field label={tr("set.f.biz")} nativeID="set-biz" value={biz} onChangeText={setBiz} />
       <Field label={tr("set.tag")} nativeID="tagline" value={tag} onChangeText={(v) => setTag(v.slice(0, 60))} maxLength={60} placeholder={tr("set.taglinePh")} />
+      <Field label={tr("set.owner")} nativeID="set-owner" value={owner} onChangeText={(v) => setOwner(v.slice(0, 60))} />
+      <Field label={tr("set.address")} nativeID="set-address" value={addr} onChangeText={(v) => setAddr(v.slice(0, 120))} />
+      <Field label={tr("set.phones")} nativeID="set-phones" value={phones} onChangeText={(v) => setPhones(v.slice(0, 60))} keyboardType="phone-pad" />
     </>);
   } else if (page === "voice") {
     body = (<>

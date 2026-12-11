@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { HAS_LINES, normalizeUnit, romanizeName, partyStats, getPreset, partyBalance, entryEffect, pendingAsEntries, type Entry, type EntryPayload, type MaterialRef, type PartyRef, type PartyKind, type EntryType, type PublicStatementPayload, type PublicError, isPublicError } from "@munim/ledger-core";
+import { HAS_LINES, normalizeUnit, romanizeName, partyStats, getPreset, partyBalance, entryEffect, pendingAsEntries, type Entry, type EntryPayload, type MaterialRef, type PartyRef, type PartyKind, type EntryType, type PublicStatementPayload, type PublicError, type ShopProfile, isPublicError } from "@munim/ledger-core";
 import { Platform } from "react-native";
 import { localToday } from "./dates";
 import { getItems } from "./offline/outbox";
@@ -16,7 +16,7 @@ export interface PartyRow {
   /** this customer asked to see the extra fields (vehicle no. …) on his statement */
   extraOnStatement: boolean;
 }
-export interface Overview { businessId: string; business: string; tagline: string; assistantName: string; parties: PartyRow[]; todaySales: number; todayCollections: number; /** what customers owe you / what you owe suppliers (paise) */ youllGet: number; youllGive: number }
+export interface Overview { businessId: string; business: string; tagline: string; /** shop details for the statement header */ profile: ShopProfile; assistantName: string; parties: PartyRow[]; todaySales: number; todayCollections: number; /** what customers owe you / what you owe suppliers (paise) */ youllGet: number; youllGive: number }
 export interface LedgerRow {
   key: string; entryId?: string; kind: "balance" | "line" | "payment" | "charge" | "total";
   date?: string; item: string; qty?: string; rate?: number; amount: number; site?: string; pending?: boolean; /** "Vehicle no.: MH 06 …" */ extra?: string;
@@ -34,7 +34,7 @@ const overviewRaw = () => withCache("overview", async () => {
     const [b, p, e] = await Promise.all([
       // until migration 0006 is run the tagline column does not exist: fall back to the plain query
       // newer columns (tagline: migration 0006, assistant_name: 0008) may not exist yet: fall back step by step
-      (async () => { for (const cols of ["id,name,tagline,assistant_name", "id,name,tagline", "id,name"]) { const r = await supabase.from("businesses").select(cols).limit(1).maybeSingle(); if (!r.error) return r as { data: any; error: null }; } return supabase.from("businesses").select("id,name").limit(1).maybeSingle() as any; })(),
+      (async () => { for (const cols of ["id,name,tagline,assistant_name,owner_name,address,phones", "id,name,tagline,assistant_name", "id,name,tagline", "id,name"]) { const r = await supabase.from("businesses").select(cols).limit(1).maybeSingle(); if (!r.error) return r as { data: any; error: null }; } return supabase.from("businesses").select("id,name").limit(1).maybeSingle() as any; })(),
       // `kind` exists from migration 0009: until it is run every party is a customer
       (async () => { for (const cols of ["id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind,extra_labels,extra_on_statement", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind,extra_labels", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language"]) { const r = await supabase.from("parties").select(cols); if (!r.error) return r as { data: any; error: null }; } return supabase.from("parties").select("id,name,phone") as any; })() as Promise<{ data: any[] | null; error: any }>,
       supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,entry_lines(material_id,quantity,unit,rate,gst_bp)"),
@@ -65,7 +65,7 @@ export async function loadParties(): Promise<Overview> {
       nicknames: x.nicknames ?? [], language: x.preferred_language ?? "hi", overdueDays: st.overdueDays, kind, extraLabels: x.extra_labels ?? [], extraOnStatement: !!x.extra_on_statement,
     };
   }).sort((a, b) => b.balance - a.balance);
-  return { businessId: b.data?.id ?? "", business: b.data?.name ?? "Munim", tagline: (b.data as any)?.tagline ?? "", assistantName: ((b.data as any)?.assistant_name ?? "") || (await localAssistantName()), parties, todaySales, todayCollections, youllGet, youllGive };
+  return { businessId: b.data?.id ?? "", business: b.data?.name ?? "Munim", tagline: (b.data as any)?.tagline ?? "", profile: profileOf(b.data), assistantName: ((b.data as any)?.assistant_name ?? "") || (await localAssistantName()), parties, todaySales, todayCollections, youllGet, youllGive };
 }
 
 const trim = (n: number) => String(Math.round(n * 1000) / 1000);
@@ -207,18 +207,18 @@ export const updateParty = async (id: string, v: { name: string; phone: string; 
   must(await supabase.from("parties").update({ name: romanizeName(v.name), phone: v.phone, nicknames: v.nicknames, credit_limit: v.creditLimit, opening_balance: v.opening, preferred_language: v.language, extra_labels: v.extraLabels, extra_on_statement: v.extraOnStatement }).eq("id", id).select("id"));
 };
 
-export interface StatementData { businessName: string; entries: Entry[]; materialNames: Record<string, string>; siteNames: Record<string, string>; sites: { id: string; name: string }[] }
+export interface StatementData { profile: ShopProfile; businessName: string; entries: Entry[]; materialNames: Record<string, string>; siteNames: Record<string, string>; sites: { id: string; name: string }[] }
 /** Everything the statement builder needs for one party (active entries only; order = date then creation). */
 export async function loadStatementData(partyId: string): Promise<StatementData> {
   const [b, m, s, e] = await Promise.all([
-    supabase.from("businesses").select("name").limit(1).maybeSingle(),
+    (async () => { for (const cols of ["name,owner_name,address,phones", "name"]) { const r = await supabase.from("businesses").select(cols).limit(1).maybeSingle(); if (!r.error) return r as { data: any; error: null }; } return supabase.from("businesses").select("name").limit(1).maybeSingle() as any; })(),
     supabase.from("materials").select("id,name"),
     supabase.from("sites").select("id,name").eq("party_id", partyId),
     supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,created_at,extra,entry_lines(material_id,quantity,unit,rate,gst_bp)").eq("party_id", partyId).eq("status", "active").order("entry_date").order("created_at"),
   ]);
   for (const r of [b, m, s, e]) if (r.error) throw r.error;
   return {
-    businessName: b.data?.name ?? "Munim",
+    profile: profileOf(b.data), businessName: b.data?.name ?? "Munim",
     entries: (e.data ?? []).map(toEntry),
     materialNames: Object.fromEntries((m.data ?? []).map((x) => [x.id, x.name])),
     siteNames: Object.fromEntries((s.data ?? []).map((x) => [x.id, x.name])),
@@ -323,6 +323,10 @@ export async function loadVoiceContext(): Promise<VoiceContext> {
   return { businessId: raw.b?.id ?? "", parties: u.parties, materials: u.materials, drivers: drivers.map((d) => ({ id: d.id, name: d.name })), driverBooks: drivers, truck, staff, info, entries, overview: { parties: ov.parties.map((p) => ({ id: p.id, name: p.name, balance: p.balance, kind: p.kind })), todaySales: ov.todaySales, todayCollections: ov.todayCollections } };
 }
 
+const profileOf = (b: any): ShopProfile => ({ owner: b?.owner_name ?? "", address: b?.address ?? "", phones: b?.phones ?? "" });
+export async function saveProfile(businessId: string, p: Required<ShopProfile>): Promise<void> {
+  must(await supabase.from("businesses").update({ owner_name: p.owner.trim().slice(0, 60), address: p.address.trim().slice(0, 120), phones: p.phones.trim().slice(0, 60) }).eq("id", businessId).select("id"));
+}
 /** The owner edits the line shown under the business name (RLS lets only the owner update the business). */
 export async function saveTagline(businessId: string, tagline: string): Promise<void> {
   must(await supabase.from("businesses").update({ tagline: tagline.trim().slice(0, 60) }).eq("id", businessId).select("id"));
