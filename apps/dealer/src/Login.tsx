@@ -2,7 +2,7 @@ import { LogoWord } from "./Logo";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { cleanCode, codeLooksComplete, isValidEmail, passwordIssues } from "@munim/ledger-core";
-import { checkPassword, resendSignupCode, sendCode, setMustSetPassword, verifyCode } from "./auth";
+import { checkPassword, codeRequired, passwordLogin, resendSignupCode, sendCode, setMustSetPassword, verifyCode } from "./auth";
 import { supabase } from "./supabase";
 import { useI18n } from "./i18n";
 import { FONT, useTheme } from "./theme";
@@ -37,10 +37,13 @@ export function Login() {
       if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
         if (error) setErr(error.message);
+        else if (data.session && !(await codeRequired())) { /* code on hold: the new account is already logged in */ }
         else if (data.session) { await supabase.auth.signOut(); setInfo(tr("login.signupLogin")); setMode("login"); } // confirmation is off in Supabase: log in with a code instead
         else { setStep("code"); setCode(""); setWait(30); setInfo(tr("login.codeSent")); } // the confirmation code was emailed
       } else if (mode === "forgot") {
         await send();
+      } else if (!(await codeRequired())) {
+        if (!(await passwordLogin(email, password))) setErr(tr("login.wrongPw")); // code on hold: the password alone opens the app
       } else if (!(await checkPassword(email, password))) {
         setErr(tr("login.wrongPw"));
       } else {

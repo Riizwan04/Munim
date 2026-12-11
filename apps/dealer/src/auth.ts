@@ -11,6 +11,16 @@ export async function checkPassword(email: string, password: string): Promise<bo
   await c.auth.signOut().catch(() => {});
   return true;
 }
+/** Is the emailed code switched on? (Off = the password alone logs in. A missing migration also reads as off.) */
+export async function codeRequired(): Promise<boolean> {
+  try { const r = await supabase.rpc("login_code_required"); return r.error ? false : r.data === true; } catch { return false; }
+}
+/** Password-only login, used while the code is on hold. */
+export async function passwordLogin(email: string, password: string): Promise<boolean> {
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  if (error) { if (/invalid|credentials/i.test(error.message)) return false; throw new Error(error.message); }
+  return true;
+}
 /** Step 2: the code goes to that email. Never creates an account. */
 export async function sendCode(email: string): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false } });
@@ -19,7 +29,6 @@ export async function sendCode(email: string): Promise<void> {
 export async function verifyCode(email: string, code: string, kind: "email" | "signup" = "email"): Promise<void> {
   const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: kind });
   if (error) throw new Error(error.message);
-  void enableCodeLogin(); // the first proven code login makes the code compulsory for everyone, from then on
 }
 /** A new account: Supabase emails a confirmation code, the same kind of code. */
 export async function resendSignupCode(email: string): Promise<void> {
