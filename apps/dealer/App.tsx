@@ -193,7 +193,7 @@ function AppInner() {
       onDone={async (id) => { await refresh(); const p = (await loadParties()).parties.find((x) => x.id === id); setScreen(p ? { name: "ledger", party: p } : { name: "parties" }); }} />;
   else if (screen.name === "bulkParties" && data)
     body = <BulkParties businessId={data.businessId} kind={screen.kind} existing={data.parties.map((p) => p.name)} onCancel={async () => { await refresh(); setScreen({ name: "parties" }); }} onDone={refresh} />;
-  else body = <PartyList kind={homeKind} onKind={setHomeKind} data={data} err={err} onRefresh={refresh} onOpen={(p) => setScreen({ name: "ledger", party: p })} onAdd={() => setScreen({ name: "add" })} onAddParty={(k) => setScreen({ name: "addParty", kind: k })} onBulk={(k) => setScreen({ name: "bulkParties", kind: k })} onReport={() => setScreen({ name: "reports" })} onSettings={() => setScreen({ name: "settings" })} />;
+  else body = <PartyList kind={homeKind} onKind={setHomeKind} data={data} err={err} onRefresh={refresh} onOpen={(p) => setScreen({ name: "ledger", party: p })} onAdd={() => setScreen({ name: "add" })} onAddParty={(k) => setScreen({ name: "addParty", kind: k })} onBulk={(k) => setScreen({ name: "bulkParties", kind: k })} onReport={() => setScreen({ name: "reports" })} onSettings={() => setScreen({ name: "settings" })} onGo={(k) => setScreen(k === "book" ? { name: "dailyBook" } : k === "truck" ? { name: "truck" } : k === "staff" ? { name: "staff" } : { name: "rickshaws" })} />;
 
   // ───── Munim, the assistant, available on every screen ─────
   const ready = !!(session && data?.businessId && data.assistantName && asstChosen !== false);

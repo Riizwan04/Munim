@@ -20,10 +20,11 @@ type Filter = "all" | "pending";
  * Home, the way a khata app does it: what you'll give and what you'll get at the top, tabs for Customers and Suppliers,
  * search, sort and filter, one row per party, and Add / Bulk upload at the bottom.
  */
-export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSettings, onRefresh, onReport, kind, onKind, compact, selectedId }: {
+export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSettings, onRefresh, onReport, onGo, kind, onKind, compact, selectedId }: {
   kind: PartyKind; onKind: (k: PartyKind) => void; /** desktop: the business and tabs live in the sidebar */ compact?: boolean; selectedId?: string;
   data: Overview | null; err: string; onOpen: (p: PartyRow) => void; onAdd: () => void; onAddParty: (k: PartyKind) => void; onBulk: (k: PartyKind) => void;
   onSettings: () => void; onRefresh: () => Promise<void>; onReport: () => void;
+  /** phone: shortcuts to the other sections (the desktop sidebar has them) */ onGo?: (k: "book" | "rickshaws" | "truck" | "staff") => void;
 }) {
   const t = useTheme();
   const { tr } = useI18n();
@@ -92,6 +93,18 @@ export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSett
       </View>
 
       {compact ? null : <View style={{ flexDirection: "row", backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.rule }}>{tab("customer", tr("side.customers"))}{tab("supplier", tr("side.suppliers"))}</View>}
+
+      {compact || !onGo ? null : (
+        <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 12 }} testID="shortcuts">
+          {([["book", "📒", tr("db.tile")], ["rickshaws", "🛺", tr("rk.title")], ["truck", "🚛", tr("tk.title")], ["staff", "👷", tr("sf.title")]] as const).map(([k, icon, label]) => (
+            <Pressable key={k} onPress={() => onGo(k)} accessibilityRole="button" accessibilityLabel={label} testID={`go-${k}`}
+              style={{ flex: 1, minHeight: 64, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1.5, borderColor: t.line, alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 2 }}>
+              <Text style={{ fontSize: 22 }}>{icon}</Text>
+              <Text style={{ fontSize: 12.5, fontWeight: "700", color: t.fg }} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
 
       {/* search, filter, sort */}
       <View style={{ padding: 12, gap: 8 }}>
