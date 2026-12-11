@@ -59,3 +59,17 @@ export async function shareBytes(name: string, bytes: Uint8Array, mime: string) 
   await FileSystem.writeAsStringAsync(uri, btoa(bin), { encoding: FileSystem.EncodingType.Base64 });
   if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: mime, dialogTitle: name });
 }
+
+/** Pictures or a PDF as real files: the phone's share sheet (WhatsApp, Gmail …) when it can take files, otherwise a download. */
+export async function shareFilesWeb(files: { name: string; blob: Blob; type: string }[]): Promise<"shared" | "downloaded"> {
+  const list = files.map((f) => new File([f.blob], f.name, { type: f.type }));
+  const nav: any = typeof navigator !== "undefined" ? navigator : undefined;
+  if (nav?.canShare?.({ files: list }) && nav.share) {
+    try { await nav.share({ files: list }); return "shared"; } catch (e: any) { if (e?.name === "AbortError") return "shared"; /* otherwise fall back to download */ }
+  }
+  for (const f of files) {
+    const url = URL.createObjectURL(f.blob); const a = document.createElement("a");
+    a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  return "downloaded";
+}

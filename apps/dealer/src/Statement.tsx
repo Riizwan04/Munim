@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
-import { buildStatement, linkMessage, resolvePeriod, statementHtml, statementText, statementUrl, type Lang, type PeriodKind } from "@munim/ledger-core";
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { buildStatement, linkMessage, reminderMessage, resolvePeriod, statementHtml, statementText, statementUrl, type Lang, type PeriodKind } from "@munim/ledger-core";
 import { createStatementLink, loadStatementData, loadStatementLinks, revokeStatementLink, webOrigin, type LinkRow, type PartyRow, type StatementData } from "./data";
 import { localToday } from "./dates";
 import { StatementCard } from "./StatementCard";
-import { sendWhatsApp, shareText, sharePdf } from "./share";
+import { sendWhatsApp, shareText, sharePdf, shareFilesWeb } from "./share";
+import { statementPdf, statementPngs } from "./statementImage";
 import { useI18n } from "./i18n";
 import { fe } from "./errors";
 import { FONT, useTheme, HEAD } from "./theme";
@@ -22,6 +23,7 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
   const siteId = null;          // the statement is always for the whole account
   const lang: Lang = ui;        // written matter follows the one written-language setting (English unless changed in Settings)
   const [note, setNote] = useState("");
+  const [menu, setMenu] = useState(false);
   const [days, setDays] = useState(30);
   const [links, setLinks] = useState<LinkRow[]>([]);
   const [lastUrl, setLastUrl] = useState("");
@@ -49,6 +51,7 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
     } catch (e: any) { setNote(fe(e)); }
   };
   const run = async (fn: () => Promise<unknown>, done: string) => { try { await fn(); setNote(done); } catch (e: any) { setNote(fe(e)); } };
+  const fname = `statement-${party.name.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "party"}-${localToday()}`;
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -76,11 +79,24 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
 
         <StatementCard stmt={stmt} emptyText={tr("st.empty")} />
 
-        <Row wrap={false}><Btn label={tr("st.wa")} onPress={() => run(() => sendWhatsApp(party.phone, text), tr("st.waNote"))} /></Row>
-        <Row wrap={false}>
-          <Btn kind="ghost" label={tr("st.share")} onPress={() => run(() => shareText(text), tr("st.done"))} />
-          <Btn kind="ghost" label={tr("st.pdf")} onPress={() => run(() => sharePdf(statementHtml(stmt)), tr("st.pdfDone"))} />
-        </Row>
+        <Row wrap={false}><Btn label={`${tr("sh.share")} ${menu ? "▴" : "▾"}`} onPress={() => setMenu(!menu)} /></Row>
+        {menu ? (
+          <View style={{ borderWidth: 1.5, borderColor: t.line, borderRadius: 12, backgroundColor: t.surface, overflow: "hidden" }} testID="share-menu">
+            {([
+              ["🖼", tr("sh.ledger"), async () => { if (Platform.OS !== "web") return sharePdf(statementHtml(stmt)); const blobs = await statementPngs(stmt); return shareFilesWeb(blobs.map((blob, i) => ({ name: `${fname}${blobs.length > 1 ? `-${i + 1}` : ""}.png`, blob, type: "image/png" }))); }, tr("st.done")],
+              ["📄", tr("sh.pdf"), async () => { if (Platform.OS !== "web") return sharePdf(statementHtml(stmt)); const bytes = await statementPdf(stmt); return shareFilesWeb([{ name: `${fname}.pdf`, blob: new Blob([bytes as BlobPart], { type: "application/pdf" }), type: "application/pdf" }]); }, tr("st.pdfDone")],
+              ["🔗", tr("sh.link"), makeLink, ""],
+              ["💬", tr("sh.msg"), () => sendWhatsApp(party.phone, text), tr("st.waNote")],
+              ["🔔", tr("sh.remind"), () => sendWhatsApp(party.phone, reminderMessage({ lang, businessName: data.businessName, partyName: party.name, balance: stmt.closing })), tr("st.waNote")],
+            ] as [string, string, () => Promise<unknown>, string][]).map(([icon, label, fn, done], i, all) => (
+              <Pressable key={label} onPress={() => { setMenu(false); setNote(tr("sh.working")); void run(fn, done); }} accessibilityRole="button" testID={`share-${i}`}
+                style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, borderBottomWidth: i === all.length - 1 ? 0 : 1, borderColor: t.rule }}>
+                <Text style={{ fontSize: 22 }}>{icon}</Text>
+                <Text style={{ fontSize: FONT.body, fontWeight: "700", color: t.fg }}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
         {note ? <Text style={{ fontSize: FONT.small, color: t.muted }}>{note}</Text> : null}
 
         <Section title={tr("ln.title")}>
