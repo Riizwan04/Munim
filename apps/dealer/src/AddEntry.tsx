@@ -14,6 +14,7 @@ import { useReachable } from "./offline/net";
 import { useI18n, type Key } from "./i18n";
 import { FONT, useTheme, HEAD } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
+import { DateField } from "./DateField";
 
 /** What can be entered: customers (you'll get) and suppliers (you'll give) each have their own kinds of entry. */
 const TYPES_FOR: Record<PartyKind, EntryType[]> = { customer: ["sale", "payment", "charge", "discount"], supplier: ["purchase", "payment_out", "charge", "discount"] };
@@ -268,8 +269,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
             )}
 
             <Section title={tr("add.date")}>
-              <Row wrap={false}><Field label="YYYY-MM-DD" nativeID="date" value={date} onChangeText={setDate} autoCapitalize="none" />
-                <View style={{ justifyContent: "flex-end" }}><Chip label={tr("common.today")} on={date === today()} onPress={() => setDate(today())} /></View></Row>
+              <Row wrap={false}><DateField label={tr("add.date")} nativeID="date" value={date} onChange={setDate} /></Row>
             </Section>
 
             {editingId && <Field label={tr("add.reason")} nativeID="reason" value={reason} onChangeText={setReason} placeholder={tr("add.reasonPh")} />}

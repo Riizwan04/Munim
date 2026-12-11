@@ -13,6 +13,7 @@ import { rupee } from "./money";
 import { fe } from "./errors";
 import { FONT, HEAD, useTheme } from "./theme";
 import { Btn, Chip, Field, Row } from "./ui";
+import { DateField } from "./DateField";
 
 type Fresh = { kind: PartyKind; phone: string };
 type R = BookRow & { q?: string; /** the quantity as typed ("1/2", "½") */ qt?: string };
@@ -190,7 +191,7 @@ export function DailyBook({ businessId, parties, onClose, onDone }: { businessId
 
             <Row>{KINDS.map((k) => <Chip key={k} label={typeLabel(k, pk)} on={kind === k} onPress={() => upd(i, { kind: k as EntryType })} />)}</Row>
             <Row wrap={false}>
-              <Field label={tr("im.date")} nativeID={`db-${i}-date`} value={r.date ?? ""} onChangeText={(v) => upd(i, { date: v })} autoCapitalize="none" />
+              <DateField label={tr("im.date")} nativeID={`db-${i}-date`} value={r.date ?? ""} onChange={(v: string) => upd(i, { date: v })} />
               {items && <Field label={tr("im.qty")} nativeID={`db-${i}-qty`} keyboardType="decimal-pad" value={r.qt ?? (r.qty === undefined ? "" : String(r.qty))} onChangeText={(v) => upd(i, { qt: v, qty: parseWrittenQty(v) })} />}
               {items && <Field label={tr("im.unit")} nativeID={`db-${i}-unit`} value={r.unit ?? ""} onChangeText={(v) => upd(i, { unit: v })} autoCapitalize="none" />}
             </Row>

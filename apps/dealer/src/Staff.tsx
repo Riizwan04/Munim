@@ -11,6 +11,7 @@ import { Avatar } from "./Logo";
 import { sendWhatsApp, sharePdf, shareText } from "./share";
 import { FONT, HEAD, useTheme } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
+import { DateField } from "./DateField";
 
 type V = { v: "list" } | { v: "add"; edit?: StaffRow } | { v: "person"; id: string } | { v: "att"; id: string } | { v: "adv"; id: string } | { v: "settle"; id: string } | { v: "slip"; id: string; slip: Settlement };
 const MODES = ["cash", "upi", "cheque", "bank"] as const;
@@ -234,7 +235,7 @@ function MoneyForm({ person, head, body, businessId, onDone }: { person: StaffRo
         <Row>{(["advance", "salary", "returned"] as const).map((k) => <Chip key={k} label={tr(`sf.k.${k}` as Key)} on={kind === k} onPress={() => setKind(k)} />)}</Row>
         <Field label={tr("im.amount")} nativeID="sm-amt" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
         <Row>{MODES.map((m) => <Chip key={m} label={tr(`mode.${m}` as Key)} on={mode === m} onPress={() => setMode(m)} />)}</Row>
-        <Field label={tr("im.date")} nativeID="sm-date" value={date} onChangeText={setDate} autoCapitalize="none" />
+        <DateField label={tr("im.date")} nativeID="sm-date" value={date} onChange={setDate} />
         {err ? <Text style={{ color: t.due }}>{err}</Text> : null}
         <Row wrap={false}><Btn label={tr("common.save")} disabled={busy || num(amount) <= 0 || !mode || !isDate(date)} onPress={async () => { setBusy(true); try { await saveStaffPayment(businessId, person.id, { date, amount: rupeesToPaise(num(amount)), kind, mode: mode! }); onDone(); } catch (e: any) { setErr(fe(e)); setBusy(false); } }} /></Row>
       </ScrollView>
@@ -264,7 +265,7 @@ function SettleForm({ person, ym, head, body, businessId, onDone }: { person: St
           {line("sf.net", rupee(s.net), true)}{line("sf.after", rupee(s.advanceAfter))}
         </View>
         {s.net > 0 ? <Row>{MODES.map((m) => <Chip key={m} label={tr(`mode.${m}` as Key)} on={mode === m} onPress={() => setMode(m)} />)}</Row> : null}
-        <Field label={tr("im.date")} nativeID="st-date" value={date} onChangeText={setDate} autoCapitalize="none" />
+        <DateField label={tr("im.date")} nativeID="st-date" value={date} onChange={setDate} />
         {err ? <Text style={{ color: t.due }}>{err}</Text> : null}
         <Row wrap={false}><Btn label={tr("sf.saveSlip", { n: rupee(s.net) })} disabled={busy || s.earned <= 0 || (s.net > 0 && !mode) || !isDate(date)} onPress={async () => { setBusy(true); try { await saveStaffSettlement(businessId, person.id, s, mode ? { date, mode } : undefined); onDone(s); } catch (e: any) { setErr(fe(e)); setBusy(false); } }} /></Row>
       </ScrollView>

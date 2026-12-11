@@ -54,6 +54,7 @@ export const en = {
   // statement
   "set.owner": "Owner name (printed on statements)", "set.address": "Address (printed on statements)", "set.phones": "Mobile numbers (printed on statements)",
   "sh.share": "Share", "sh.ledger": "Ledger (picture)", "sh.pdf": "PDF file", "sh.link": "Link", "sh.msg": "Message", "sh.remind": "Total reminder", "sh.working": "Getting it ready…",
+  "dt.pick": "Pick a date", "dt.yesterday": "Yesterday", "dt.clear": "Clear",
   "st.week": "This week", "st.custom": "Custom", "st.from": "From", "st.to": "To", "st.badDate": "Enter real dates as YYYY-MM-DD.", "st.order": "\"From\" must not be after \"To\".",
   "st.title": "Send statement", "st.period": "Period", "st.month": "This month", "st.30": "Last 30 days", "st.all": "All time", "st.site": "Site",
   "st.allSites": "All", "st.lang": "Language of the message", "st.empty": "No entries in this period.", "st.wa": "Send on WhatsApp", "st.share": "Share",

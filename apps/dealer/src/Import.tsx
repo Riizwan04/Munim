@@ -12,6 +12,7 @@ import { rupee } from "./money";
 import { fe } from "./errors";
 import { FONT, useTheme, HEAD } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
+import { DateField } from "./DateField";
 
 const SCAN_ON = process.env.EXPO_PUBLIC_SCAN_FUNCTION === "1";
 type Step = "hub" | "photo" | "opening" | "party" | "source" | "review" | "running" | "done";
@@ -263,7 +264,7 @@ export function Import({ businessId, parties, onClose, onDone, initialParty, onD
               </View>
               <Row>{KINDS.map((k) => <Chip key={k} label={lbl(k)} on={kind === k} onPress={() => upd(i, { kind: k })} />)}</Row>
               <Row wrap={false}>
-                <Field label={tr("im.date")} nativeID={`r${i}-date`} value={r.date ?? ""} onChangeText={(v) => upd(i, { date: v })} autoCapitalize="none" />
+                <DateField label={tr("im.date")} nativeID={`r${i}-date`} value={r.date ?? ""} onChange={(v: string) => upd(i, { date: v })} />
                 {items && <Field label={tr("im.qty")} nativeID={`r${i}-qty`} keyboardType="decimal-pad" value={r.qty === undefined ? "" : String(r.qty)} onChangeText={(v) => upd(i, { qty: v === "" ? undefined : Number(v.replace(/,/g, "")) || 0 })} />}
                 {items && <Field label={tr("im.unit")} nativeID={`r${i}-unit`} value={r.unit ?? ""} onChangeText={(v) => upd(i, { unit: v })} autoCapitalize="none" />}
               </Row>

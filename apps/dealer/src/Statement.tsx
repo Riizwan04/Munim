@@ -10,6 +10,7 @@ import { useI18n } from "./i18n";
 import { fe } from "./errors";
 import { FONT, useTheme, HEAD } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
+import { DateField } from "./DateField";
 
 /** Statement for one party (FR-51/62): choose period, site and language, then send on WhatsApp, share, or make a PDF. */
 export function Statement({ party, onBack }: { party: PartyRow; onBack: () => void }) {
@@ -69,8 +70,8 @@ export function Statement({ party, onBack }: { party: PartyRow; onBack: () => vo
           {period === "custom" ? (
             <View style={{ gap: 6 }}>
               <Row wrap={false}>
-                <Field label={`${tr("st.from")} (YYYY-MM-DD)`} nativeID="st-from" value={cFrom} onChangeText={setCFrom} autoCapitalize="none" placeholder="2026-04-01" />
-                <Field label={`${tr("st.to")} (YYYY-MM-DD)`} nativeID="st-to" value={cTo} onChangeText={setCTo} autoCapitalize="none" placeholder={localToday()} />
+                <DateField label={tr("st.from")} nativeID="st-from" value={cFrom} onChange={setCFrom} allowEmpty />
+                <DateField label={tr("st.to")} nativeID="st-to" value={cTo} onChange={setCTo} allowEmpty />
               </Row>
               {range.error ? <Text style={{ color: t.due, fontSize: FONT.small }}>{tr(range.error === "order" ? "st.order" : "st.badDate")}</Text> : null}
             </View>

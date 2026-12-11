@@ -12,6 +12,7 @@ import { extractForm } from "./voice/forms";
 import { Avatar } from "./Logo";
 import { FONT, HEAD, useTheme } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
+import { DateField } from "./DateField";
 
 type View_ = { v: "list" } | { v: "addDriver" } | { v: "driver"; id: string } | { v: "trips"; id: string } | { v: "pay"; id: string } | { v: "edit"; id: string; trip: DriverTrip };
 type Period = "week" | "month" | "all";
@@ -230,7 +231,7 @@ function TripsForm({ prefill, driver, customers, businessId, head, body, onDone 
                 </>
               )}
               <Row wrap={false}>
-                <Field label={tr("im.date")} nativeID={`tr-${i}-date`} value={r.date} onChangeText={(v) => upd(i, { date: v })} autoCapitalize="none" />
+                <DateField label={tr("im.date")} nativeID={`tr-${i}-date`} value={r.date} onChange={(v: string) => upd(i, { date: v })} />
                 <Field label={tr("rk.no")} nativeID={`tr-${i}-no`} keyboardType="number-pad" value={r.trips} onChangeText={(v) => upd(i, { trips: v })} />
                 <Field label={tr("rk.fare")} nativeID={`tr-${i}-fare`} keyboardType="decimal-pad" value={r.fare} onChangeText={(v) => upd(i, { fare: v })} />
               </Row>
@@ -262,7 +263,7 @@ function PayForm({ prefill, driver, head, body, busy, err, onSave }: { prefill?:
         <Text style={{ fontSize: FONT.body, color: t.muted }}>{tr("rk.youOwe")}: {rupee(Math.max(driver.owed, 0))}</Text>
         <Field label={tr("im.amount")} nativeID="pay-amt" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
         <Row>{MODES.map((m) => <Chip key={m} label={tr(`mode.${m}` as Key)} on={mode === m} onPress={() => setMode(m)} />)}</Row>
-        <Field label={tr("im.date")} nativeID="pay-date" value={date} onChangeText={setDate} autoCapitalize="none" />
+        <DateField label={tr("im.date")} nativeID="pay-date" value={date} onChange={setDate} />
         {err}
         <Row wrap={false}><Btn label={tr("rk.savePay")} disabled={busy || num(amount) <= 0 || !mode || !/^\d{4}-\d{2}-\d{2}$/.test(date)} onPress={() => onSave({ date, amount: rupeesToPaise(num(amount)), mode: mode! })} /></Row>
       </ScrollView>
@@ -279,7 +280,7 @@ function EditTrip({ trip, head, body, busy, err, onSave, onCancel }: { trip: Dri
       <ScrollView contentContainerStyle={body} keyboardShouldPersistTaps="handled">
         <Field label={tr("rk.cust")} nativeID="et-cust" value={cust} onChangeText={setCust} />
         <Row wrap={false}>
-          <Field label={tr("im.date")} nativeID="et-date" value={date} onChangeText={setDate} autoCapitalize="none" />
+          <DateField label={tr("im.date")} nativeID="et-date" value={date} onChange={setDate} />
           <Field label={tr("rk.no")} nativeID="et-no" keyboardType="number-pad" value={n} onChangeText={setN} />
           <Field label={tr("rk.fare")} nativeID="et-fare" keyboardType="decimal-pad" value={fare} onChangeText={setFare} />
         </Row>

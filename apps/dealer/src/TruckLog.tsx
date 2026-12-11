@@ -10,6 +10,7 @@ import { fe } from "./errors";
 import { extractForm } from "./voice/forms";
 import { FONT, HEAD, useTheme } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
+import { DateField } from "./DateField";
 
 type Period = "week" | "month" | "all";
 const num = (s: string) => Number(s.replace(/,/g, "")) || 0;
@@ -123,7 +124,7 @@ function TripForm({ head, body, business, parties, initial, onSave, onCancelTrip
             <View key={i} testID={`truck-row-${i}`} style={{ gap: 10, padding: 12, borderRadius: 12, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface }}>
               {!initial ? <View style={{ flexDirection: "row", justifyContent: "space-between" }}><Text style={{ fontSize: FONT.body, fontWeight: "700", color: t.ink }}>{tr("im.row", { n: i + 1 })}</Text><Pressable onPress={() => setRows((rs) => (rs.length > 1 ? rs.filter((_, j) => j !== i) : rs))} accessibilityRole="button"><Text style={{ color: t.muted }}>✕</Text></Pressable></View> : null}
               <Row wrap={false}>
-                <Field label={tr("im.date")} nativeID={`tk-${i}-date`} value={r.date} onChangeText={(v) => upd(i, { date: v })} autoCapitalize="none" />
+                <DateField label={tr("im.date")} nativeID={`tk-${i}-date`} value={r.date} onChange={(v: string) => upd(i, { date: v })} />
                 <Field label={tr("tk.plant")} nativeID={`tk-${i}-plant`} value={r.plant} onChangeText={(v) => upd(i, { plant: v })} autoCapitalize="words" />
               </Row>
               <Row wrap={false}>
