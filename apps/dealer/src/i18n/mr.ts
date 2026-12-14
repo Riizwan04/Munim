@@ -505,6 +505,7 @@ export const mr: Record<Key, string> = {
   "rk.owe": "तुम्हाला द्यायचे",
   "rk.youOwe": "तुम्हाला द्यायचे",
   "rk.advance": "आधी दिले",
+  "rm.remove": "काढा", "rm.sure": "नक्की?", "rm.yes": "हो, काढा", "rm.no": "नाही", "rm.settle": "आधी हिशोब पूर्ण करा", "rm.delete": "कायमचे काढा", "rm.deleteYes": "हो, कायमचे काढा", "rm.removed": "काढलेले", "rm.restore": "परत आणा", "rm.left": "सोडून गेले", "rm.kept": "जुन्या नोंदी वहीत राहतील.",
   "rk.none": "अजून रिक्षा नाही",
   "rk.addTrips": "+ फेऱ्या",
   "rk.paid": "दिले",

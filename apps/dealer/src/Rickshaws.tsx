@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { onLive } from "./live";
+import { RemovePerson } from "./RemovePerson";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { buildDraft, driverSummary, type FormKind, type RickshawPayDraft, type RickshawTripRow, foldDevanagari, monthStart, rupeesToPaise, weekStart, type PaymentMode } from "@munim/ledger-core";
-import { cancelDriverPayment, cancelDriverTrip, createDriver, loadDrivers, saveDriverPayment, saveDriverTrips, updateDriverTrip, type DriverRow, type DriverTrip, type PartyRow } from "./data";
+import { archiveDriver, deleteDriver, restoreDriver, cancelDriverPayment, cancelDriverTrip, createDriver, loadDrivers, saveDriverPayment, saveDriverTrips, updateDriverTrip, type DriverRow, type DriverTrip, type PartyRow } from "./data";
 import { discardItem, enqueueEntry, getItems, syncNow } from "./offline/outbox";
 import { localToday } from "./dates";
 import { useI18n, type Key } from "./i18n";
@@ -26,7 +27,10 @@ export function Rickshaws({ businessId, parties, onClose, voice, onFormOpen }: {
   const { tr } = useI18n();
   const [view, setView] = useState<View_>({ v: "list" });
   const [q, setQ] = useState("");
-  const [drivers, setDrivers] = useState<DriverRow[] | null>(null);
+  const [allDrivers, setDrivers] = useState<DriverRow[] | null>(null);
+  const drivers = useMemo(() => allDrivers && allDrivers.filter((d) => !d.archivedAt), [allDrivers]);
+  const removedDrivers = useMemo(() => (allDrivers ?? []).filter((d) => d.archivedAt), [allDrivers]);
+  const [showRemoved, setShowRemoved] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const reload = useCallback(async () => { try { setDrivers(await loadDrivers()); setErr(""); } catch (e: any) { setErr(fe(e)); } }, []);
@@ -86,6 +90,22 @@ export function Rickshaws({ businessId, parties, onClose, voice, onFormOpen }: {
               ))}
               {voiced ? <Text style={{ fontSize: FONT.body, fontWeight: "700", color: t.accent }} testID="rk-pick">{tr("rk.pick")}</Text> : null}
               <Row wrap={false}><Btn label={tr("rk.add")} onPress={() => setView({ v: "addDriver" })} /></Row>
+              {removedDrivers.length ? (
+                <View style={{ gap: 8 }} testID="removed-block">
+                  <Pressable onPress={() => setShowRemoved(!showRemoved)} accessibilityRole="button" testID="removed-toggle" style={{ minHeight: 44, justifyContent: "center" }}>
+                    <Text style={{ fontSize: FONT.small, fontWeight: "800", color: t.muted }}>{tr("rm.removed")} ({removedDrivers.length}) {showRemoved ? "▴" : "▾"}</Text>
+                  </Pressable>
+                  {showRemoved ? removedDrivers.map((d) => (
+                    <View key={d.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderColor: t.rule }}>
+                      <Avatar name={d.name} />
+                      <Text style={{ flex: 1, fontSize: FONT.body, color: t.muted }} numberOfLines={1}>{d.name}</Text>
+                      <Pressable onPress={async () => { try { await restoreDriver(d.id); await reload(); } catch (e: any) { setErr(fe(e)); } }} accessibilityRole="button" testID={`restore-${d.name}`} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+                        <Text style={{ fontSize: FONT.body, fontWeight: "700", color: t.accent }}>{tr("rm.restore")}</Text>
+                      </Pressable>
+                    </View>
+                  )) : null}
+                </View>
+              ) : null}
             </>
           )}
         </ScrollView>
@@ -114,7 +134,7 @@ export function Rickshaws({ businessId, parties, onClose, voice, onFormOpen }: {
     onCancel={async () => { setBusy(true); try { await cancelDriverTrip(view.trip.id); await reload(); setView({ v: "driver", id: driver.id }); } catch (e: any) { setErr(fe(e)); } setBusy(false); }} />;
 
   // ─────────── one driver ───────────
-  return <DriverPage driver={driver} head={head(driver.name, () => setView({ v: "list" }))} body={body} err={errEl}
+  return <DriverPage driver={driver} onRemoved={async () => { await reload(); setView({ v: "list" }); }} head={head(driver.name, () => setView({ v: "list" }))} body={body} err={errEl}
     onTrips={() => { setPrefill(null); setView({ v: "trips", id: driver.id }); }} onPay={() => { setPrefill(null); setView({ v: "pay", id: driver.id }); }}
     onEdit={(trip) => setView({ v: "edit", id: driver.id, trip })}
     onCancelPay={async (id) => { try { await cancelDriverPayment(id); await reload(); } catch (e: any) { setErr(fe(e)); } }} />;
@@ -137,7 +157,7 @@ function AddDriver({ head, body, busy, err, onSave }: { head: ReactElement; body
   );
 }
 
-function DriverPage({ driver, head, body, err, onTrips, onPay, onEdit, onCancelPay }: { driver: DriverRow; head: ReactElement; body: object; err: ReactElement | null; onTrips: () => void; onPay: () => void; onEdit: (t: DriverTrip) => void; onCancelPay: (id: string) => void }) {
+function DriverPage({ driver, head, body, err, onTrips, onPay, onEdit, onCancelPay, onRemoved }: { driver: DriverRow; head: ReactElement; body: object; err: ReactElement | null; onTrips: () => void; onPay: () => void; onEdit: (t: DriverTrip) => void; onCancelPay: (id: string) => void; onRemoved: () => Promise<void> }) {
   const t = useTheme();
   const { tr, trn } = useI18n();
   const [period, setPeriod] = useState<Period>("week");
@@ -176,6 +196,7 @@ function DriverPage({ driver, head, body, err, onTrips, onPay, onEdit, onCancelP
             </Pressable>
           ))}
         </Section>
+        <RemovePerson balance={driver.owed} onRemove={async () => { await archiveDriver(driver.id); await onRemoved(); }} onDelete={hist.length === 0 && driver.trips.length === 0 && driver.payments.length === 0 ? async () => { await deleteDriver(driver.id); await onRemoved(); } : undefined} />
       </ScrollView>
     </View>
   );

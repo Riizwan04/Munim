@@ -26,6 +26,7 @@ export function Staff({ businessId, business, onClose }: { businessId: string; b
   const { tr, trn, ui } = useI18n();
   const [view, setView] = useState<V>({ v: "list" });
   const [q, setQ] = useState("");
+  const [showLeft, setShowLeft] = useState(false);
   const [staff, setStaff] = useState<StaffRow[] | null>(null);
   const [err, setErr] = useState("");
   const [ym, setYm] = useState(localToday().slice(0, 7));
@@ -48,6 +49,7 @@ export function Staff({ businessId, business, onClose }: { businessId: string; b
   // ───────── list ─────────
   if (view.v === "list") {
     const live = (staff ?? []).filter((s) => s.status === "active");
+    const gone = (staff ?? []).filter((s) => s.status === "left");
     const adv = live.reduce((x, s) => x + Math.max(advanceOutstanding(s), 0), 0), owe = live.reduce((x, s) => x + Math.max(-advanceOutstanding(s), 0), 0);
     return (
       <View style={{ flex: 1, backgroundColor: t.bg }} testID="staff">{head(tr("sf.title"), onClose)}
@@ -69,6 +71,21 @@ export function Staff({ businessId, business, onClose }: { businessId: string; b
                 </Pressable>
               ); })}
               <Row wrap={false}><Btn label={tr("sf.add")} onPress={() => setView({ v: "add" })} /></Row>
+              {gone.length ? (
+                <View style={{ gap: 8 }} testID="removed-block">
+                  <Pressable onPress={() => setShowLeft(!showLeft)} accessibilityRole="button" testID="removed-toggle" style={{ minHeight: 44, justifyContent: "center" }}>
+                    <Text style={{ fontSize: FONT.small, fontWeight: "800", color: t.muted }}>{tr("rm.left")} ({gone.length}) {showLeft ? "▴" : "▾"}</Text>
+                  </Pressable>
+                  {showLeft ? gone.map((s) => (
+                    <View key={s.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderColor: t.rule }}>
+                      <Pressable onPress={() => goPerson(s.id)} accessibilityRole="button" style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12 }}><Avatar name={s.name} /><Text style={{ flex: 1, fontSize: FONT.body, color: t.muted }} numberOfLines={1}>{s.name}</Text></Pressable>
+                      <Pressable onPress={async () => { try { await updateStaff(s.id, { name: s.name, phone: s.phone ?? "", role: s.role ?? "", dailyWage: s.dailyWage, openingAdvance: s.openingAdvance, status: "active" }); await reload(); } catch (e: any) { setErr(fe(e)); } }} accessibilityRole="button" testID={`restore-${s.name}`} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+                        <Text style={{ fontSize: FONT.body, fontWeight: "700", color: t.accent }}>{tr("rm.restore")}</Text>
+                      </Pressable>
+                    </View>
+                  )) : null}
+                </View>
+              ) : null}
             </>
           )}
         </ScrollView>

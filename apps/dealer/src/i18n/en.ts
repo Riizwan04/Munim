@@ -516,6 +516,7 @@ export const en = {
   "rk.owe": "You owe",
   "rk.youOwe": "You owe",
   "rk.advance": "Paid in advance",
+  "rm.remove": "Remove", "rm.sure": "Are you sure?", "rm.yes": "Yes, remove", "rm.no": "No", "rm.settle": "Settle the balance first", "rm.delete": "Delete for good", "rm.deleteYes": "Yes, delete for good", "rm.removed": "Removed", "rm.restore": "Restore", "rm.left": "Left", "rm.kept": "Old entries stay in your books.",
   "rk.none": "No rickshaws yet",
   "rk.addTrips": "+ Trips",
   "rk.paid": "Paid",

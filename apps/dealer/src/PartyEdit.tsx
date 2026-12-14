@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScrollView, Text } from "react-native";
 import { parseRupees } from "@munim/ledger-core";
-import { updateParty, type PartyRow } from "./data";
+import { archiveParty, deleteParty, partyEntryCount, updateParty, type PartyRow } from "./data";
+import { RemovePerson } from "./RemovePerson";
 import { useI18n } from "./i18n";
 import { fe } from "./errors";
 import { FONT, useTheme, HEAD } from "./theme";
@@ -10,7 +11,7 @@ import { Btn, Chip, Field, Row, Section } from "./ui";
 const LANGS = [{ k: "hi", l: "Hindi" }, { k: "mr", l: "Marathi" }, { k: "en", l: "English" }];
 
 /** Party details: nicknames help voice entry ("Santosh bhai", "Naik mistri"), credit limit warns, opening balance starts the ledger (FR-10/11/05). */
-export function PartyEdit({ party, onBack, onSaved }: { party: PartyRow; onBack: () => void; onSaved: () => void }) {
+export function PartyEdit({ party, onBack, onSaved, onRemoved }: { party: PartyRow; onBack: () => void; onSaved: () => void; onRemoved: () => void }) {
   const t = useTheme();
   const { tr } = useI18n();
   const [name, setName] = useState(party.name);
@@ -23,6 +24,8 @@ export function PartyEdit({ party, onBack, onSaved }: { party: PartyRow; onBack:
   const [newLabel, setNewLabel] = useState("");
   const [onStmt, setOnStmt] = useState(party.extraOnStatement);
   const [err, setErr] = useState("");
+  const [entries, setEntries] = useState<number | null>(null);
+  useEffect(() => { void partyEntryCount(party.id).then(setEntries).catch(() => setEntries(null)); }, [party.id]);
   const lim = limit.trim() === "" ? null : parseRupees(limit);
   const open = parseRupees(opening.replace(/^-/, ""));
   const bad = !name.trim() || phone.trim().length < 8 || (limit.trim() !== "" && lim === null) || open === null;
@@ -48,6 +51,7 @@ export function PartyEdit({ party, onBack, onSaved }: { party: PartyRow; onBack:
           onSaved();
         } catch (e: any) { setErr(fe(e)); }
       }} /></Row>
+      <RemovePerson balance={party.balance} onRemove={async () => { await archiveParty(party.id); onRemoved(); }} onDelete={entries === 0 ? async () => { await deleteParty(party.id); onRemoved(); } : undefined} />
     </ScrollView>
   );
 }

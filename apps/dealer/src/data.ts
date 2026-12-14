@@ -15,8 +15,9 @@ export interface PartyRow {
   extraLabels: string[];
   /** this customer asked to see the extra fields (vehicle no. …) on his statement */
   extraOnStatement: boolean;
+  /** set when the person was removed (hidden); only in Overview.archived */ archivedAt?: string;
 }
-export interface Overview { businessId: string; business: string; tagline: string; /** shop details for the statement header */ profile: ShopProfile; assistantName: string; parties: PartyRow[]; todaySales: number; todayCollections: number; /** what customers owe you / what you owe suppliers (paise) */ youllGet: number; youllGive: number }
+export interface Overview { /** removed (hidden) people, shown only in the Removed list */ archived: PartyRow[]; businessId: string; business: string; tagline: string; /** shop details for the statement header */ profile: ShopProfile; assistantName: string; parties: PartyRow[]; todaySales: number; todayCollections: number; /** what customers owe you / what you owe suppliers (paise) */ youllGet: number; youllGive: number }
 export interface LedgerRow {
   key: string; entryId?: string; kind: "balance" | "line" | "payment" | "charge" | "total";
   date?: string; item: string; qty?: string; rate?: number; amount: number; site?: string; pending?: boolean; /** "Vehicle no.: MH 06 …" */ extra?: string;
@@ -36,7 +37,7 @@ const overviewRaw = () => withCache("overview", async () => {
       // newer columns (tagline: migration 0006, assistant_name: 0008) may not exist yet: fall back step by step
       (async () => { for (const cols of ["id,name,tagline,assistant_name,owner_name,address,phones", "id,name,tagline,assistant_name", "id,name,tagline", "id,name"]) { const r = await supabase.from("businesses").select(cols).limit(1).maybeSingle(); if (!r.error) return r as { data: any; error: null }; } return supabase.from("businesses").select("id,name").limit(1).maybeSingle() as any; })(),
       // `kind` exists from migration 0009: until it is run every party is a customer
-      (async () => { for (const cols of ["id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind,extra_labels,extra_on_statement", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind,extra_labels", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language"]) { const r = await supabase.from("parties").select(cols); if (!r.error) return r as { data: any; error: null }; } return supabase.from("parties").select("id,name,phone") as any; })() as Promise<{ data: any[] | null; error: any }>,
+      (async () => { for (const cols of ["id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind,extra_labels,extra_on_statement,archived_at", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind,extra_labels,extra_on_statement", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind,extra_labels", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language,kind", "id,name,phone,opening_balance,credit_limit,nicknames,preferred_language"]) { const r = await supabase.from("parties").select(cols); if (!r.error) return r as { data: any; error: null }; } return supabase.from("parties").select("id,name,phone") as any; })() as Promise<{ data: any[] | null; error: any }>,
       supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,entry_lines(material_id,quantity,unit,rate,gst_bp)"),
     ]);
     if (b.error) throw b.error;
@@ -55,17 +56,19 @@ export async function loadParties(): Promise<Overview> {
   const today = localToday();
   let todaySales = 0, todayCollections = 0;
   let youllGet = 0, youllGive = 0;
-  const parties: PartyRow[] = (p.data ?? []).map((x: any) => {
+  const allParties: PartyRow[] = (p.data ?? []).map((x: any) => {
     const st = partyStats(Number(x.opening_balance), byParty.get(x.id) ?? [], today);
     const kind: PartyKind = x.kind === "supplier" ? "supplier" : "customer";
-    if (kind === "customer") { todaySales += st.todaySales; todayCollections += st.todayCollections; youllGet += Math.max(st.balance, 0); } else youllGive += Math.max(st.balance, 0);
+    const gone = !!x.archived_at;
+    if (gone) { /* removed people are out of the totals */ } else if (kind === "customer") { todaySales += st.todaySales; todayCollections += st.todayCollections; youllGet += Math.max(st.balance, 0); } else youllGive += Math.max(st.balance, 0);
     return {
       id: x.id, name: x.name, phone: x.phone, opening: Number(x.opening_balance), balance: st.balance,
       creditLimit: x.credit_limit === null ? null : Number(x.credit_limit),
-      nicknames: x.nicknames ?? [], language: x.preferred_language ?? "hi", overdueDays: st.overdueDays, kind, extraLabels: x.extra_labels ?? [], extraOnStatement: !!x.extra_on_statement,
+      nicknames: x.nicknames ?? [], language: x.preferred_language ?? "hi", overdueDays: st.overdueDays, kind, extraLabels: x.extra_labels ?? [], extraOnStatement: !!x.extra_on_statement, ...(gone ? { archivedAt: String(x.archived_at) } : {}),
     };
   }).sort((a, b) => b.balance - a.balance);
-  return { businessId: b.data?.id ?? "", business: b.data?.name ?? "Munim", tagline: (b.data as any)?.tagline ?? "", profile: profileOf(b.data), assistantName: ((b.data as any)?.assistant_name ?? "") || (await localAssistantName()) || "Munim", parties, todaySales, todayCollections, youllGet, youllGive };
+  const live = allParties.filter((x) => !x.archivedAt), archived = allParties.filter((x) => x.archivedAt);
+  return { businessId: b.data?.id ?? "", business: b.data?.name ?? "Munim", tagline: (b.data as any)?.tagline ?? "", profile: profileOf(b.data), archived, assistantName: ((b.data as any)?.assistant_name ?? "") || (await localAssistantName()) || "Munim", parties: live, todaySales, todayCollections, youllGet, youllGive };
 }
 
 const trim = (n: number) => String(Math.round(n * 1000) / 1000);
@@ -171,7 +174,7 @@ export const createSite = async (businessId: string, partyId: string, name: stri
 
 export async function loadUnderstandContext(): Promise<{ parties: PartyRef[]; materials: MaterialRef[] }> {
   const raw = await withCache("understand", async () => {
-    const [p, s] = await Promise.all([(async () => { const r = await supabase.from("parties").select("id,name,nicknames,kind"); return r.error ? supabase.from("parties").select("id,name,nicknames") : r; })(), supabase.from("sites").select("id,name,party_id")]);
+    const [p, s] = await Promise.all([(async () => { let r: any = await supabase.from("parties").select("id,name,nicknames,kind,archived_at"); if (r.error) r = await supabase.from("parties").select("id,name,nicknames,kind"); if (r.error) r = await supabase.from("parties").select("id,name,nicknames"); return r.error ? r : { ...r, data: (r.data ?? []).filter((x: any) => !x.archived_at) }; })(), supabase.from("sites").select("id,name,party_id")]);
     if (p.error) throw p.error;
     if (s.error) throw s.error;
     return { p: p.data ?? [], s: s.data ?? [] };
@@ -252,7 +255,7 @@ export interface ReportData {
 export async function loadReportData(): Promise<ReportData> {
   const [b, p, m, s, e] = await Promise.all([
     supabase.from("businesses").select("name").limit(1).maybeSingle(),
-    (async () => { const r = await supabase.from("parties").select("id,name,opening_balance,kind"); return r.error ? supabase.from("parties").select("id,name,opening_balance") : r; })(),
+    (async () => { let r: any = await supabase.from("parties").select("id,name,opening_balance,kind,archived_at"); if (r.error) r = await supabase.from("parties").select("id,name,opening_balance,kind"); if (r.error) r = await supabase.from("parties").select("id,name,opening_balance"); return r.error ? r : { ...r, data: (r.data ?? []).filter((x: any) => !x.archived_at) }; })(),
     supabase.from("materials").select("id,name,category"),
     supabase.from("sites").select("id,name"),
     supabase.from("entries").select("id,party_id,site_id,type,entry_date,status,amount,payment_mode,cheque_bounced,entry_lines(material_id,quantity,unit,rate,gst_bp)").eq("status", "active").order("entry_date").limit(20000),
@@ -317,7 +320,7 @@ export interface VoiceContext {
 }
 /** Everything the conversation needs, from the phone's copy if there is no internet. Entries still waiting to upload count. */
 export async function loadVoiceContext(): Promise<VoiceContext> {
-  const [u, raw, ov, drivers, truck, staff] = await Promise.all([loadUnderstandContext(), overviewRaw(), loadParties(), loadDrivers().catch(() => [] as DriverRow[]), loadTruckTrips().catch(() => [] as TruckTrip[]), loadStaff().catch(() => [] as StaffRow[])]);
+  const [u, raw, ov, drivers, truck, staff] = await Promise.all([loadUnderstandContext(), overviewRaw(), loadParties(), loadDrivers().then((x) => x.filter((d) => !d.archivedAt)).catch(() => [] as DriverRow[]), loadTruckTrips().catch(() => [] as TruckTrip[]), loadStaff().catch(() => [] as StaffRow[])]);
   const entries: Record<string, Entry[]> = {};
   for (const r of raw.e) (entries[r.party_id] ??= []).push(toEntry(r));
   for (const en of pendingAsEntries(getItems())) (entries[en.partyId] ??= []).push(en);
@@ -366,8 +369,8 @@ import { driverOwed, type RickshawPayment, type RickshawTrip, type PaymentMode }
 import { queuedRows, saveRows } from "./offline/rowQueue";
 
 export interface DriverTrip extends RickshawTrip { partyId?: string | null }
-export interface DriverRow { id: string; name: string; phone: string; opening: number; trips: DriverTrip[]; payments: RickshawPayment[]; owed: number }
-const drv = (r: any) => ({ id: r.id, name: r.name, phone: r.phone ?? "", opening: Number(r.opening_balance) });
+export interface DriverRow { id: string; name: string; phone: string; opening: number; archivedAt?: string; trips: DriverTrip[]; payments: RickshawPayment[]; owed: number }
+const drv = (r: any) => ({ id: r.id, name: r.name, phone: r.phone ?? "", opening: Number(r.opening_balance), archivedAt: r.archived_at ?? undefined });
 const tripOf = (r: any): DriverTrip => ({ id: r.id, date: r.trip_date, customer: r.customer_name ?? undefined, partyId: r.party_id, trips: Number(r.trips), fare: Number(r.fare), status: r.status });
 const payOf = (r: any): RickshawPayment & { mode: string } => ({ id: r.id, date: r.pay_date, amount: Number(r.amount), mode: r.payment_mode, status: r.status });
 
@@ -375,7 +378,7 @@ const payOf = (r: any): RickshawPayment & { mode: string } => ({ id: r.id, date:
 export async function loadDrivers(): Promise<DriverRow[]> {
   const raw = await withCache("drivers", async () => {
     const [d, t, p] = await Promise.all([
-      supabase.from("rickshaw_drivers").select("id,name,phone,opening_balance").order("name"),
+      (async () => { const r = await supabase.from("rickshaw_drivers").select("id,name,phone,opening_balance,archived_at").order("name"); return r.error ? supabase.from("rickshaw_drivers").select("id,name,phone,opening_balance").order("name") : r; })(),
       supabase.from("rickshaw_trips").select("id,driver_id,trip_date,party_id,customer_name,trips,fare,status").order("trip_date"),
       supabase.from("rickshaw_payments").select("id,driver_id,pay_date,amount,payment_mode,status").order("pay_date"),
     ]);
@@ -478,3 +481,21 @@ export const saveStaffSettlement = async (businessId: string, staffId: string, s
 };
 export const cancelStaffPayment = async (id: string) => { must(await supabase.from("staff_payments").update({ status: "cancelled" }).eq("id", id).select("id")); };
 
+
+// ───────── removing people (hidden, not erased: old entries stay in the books) ─────────
+const stamp = () => new Date().toISOString();
+export const archiveParty = async (id: string) => { must(await supabase.from("parties").update({ archived_at: stamp() }).eq("id", id).select("id")); };
+export const restoreParty = async (id: string) => { must(await supabase.from("parties").update({ archived_at: null }).eq("id", id).select("id")); };
+export const partyEntryCount = async (id: string): Promise<number> => {
+  const r = await supabase.from("entries").select("id", { count: "exact", head: true }).eq("party_id", id);
+  if (r.error) throw r.error;
+  return r.count ?? 0;
+};
+/** Only for a person who never had an entry. */
+export const deleteParty = async (id: string) => {
+  if ((await partyEntryCount(id)) > 0) throw new Error("This person has entries, so they can only be removed, not deleted.");
+  must(await supabase.from("parties").delete().eq("id", id).select("id"));
+};
+export const archiveDriver = async (id: string) => { must(await supabase.from("rickshaw_drivers").update({ archived_at: stamp() }).eq("id", id).select("id")); };
+export const restoreDriver = async (id: string) => { must(await supabase.from("rickshaw_drivers").update({ archived_at: null }).eq("id", id).select("id")); };
+export const deleteDriver = async (id: string) => { must(await supabase.from("rickshaw_drivers").delete().eq("id", id).select("id")); };

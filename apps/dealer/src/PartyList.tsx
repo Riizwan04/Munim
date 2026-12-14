@@ -2,7 +2,7 @@ import { FilterButton, SortFilterSheet } from "./SortFilter";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, TextInput, View } from "react-native";
 import type { PartyKind } from "@munim/ledger-core";
-import type { Overview, PartyRow } from "./data";
+import { restoreParty, type Overview, type PartyRow } from "./data";
 import { useI18n } from "./i18n";
 import { Avatar } from "./Logo";
 import { rupee } from "./money";
@@ -34,6 +34,8 @@ export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSett
   const [sheet, setSheet] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [refreshing, setRefreshing] = useState(false);
+  const [showRemoved, setShowRemoved] = useState(false);
+  const removed = useMemo(() => (data?.archived ?? []).filter((p) => p.kind === kind).sort((a, b) => a.name.localeCompare(b.name)), [data, kind]);
   const counts = useMemo(() => ({ customer: data?.parties.filter((p) => p.kind === "customer").length ?? 0, supplier: data?.parties.filter((p) => p.kind === "supplier").length ?? 0 }), [data]);
   const list = useMemo(() => {
     if (!data) return [];
@@ -118,6 +120,22 @@ export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSett
         keyExtractor={(p) => p.id}
         contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 24 }}
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={t.accent} onRefresh={async () => { setRefreshing(true); await onRefresh(); setRefreshing(false); }} />}
+        ListFooterComponent={removed.length ? (
+          <View style={{ paddingTop: 16, gap: 8 }} testID="removed-block">
+            <Pressable onPress={() => setShowRemoved(!showRemoved)} accessibilityRole="button" testID="removed-toggle" style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={{ fontSize: FONT.small, fontWeight: "800", color: t.muted }}>{tr("rm.removed")} ({removed.length}) {showRemoved ? "▴" : "▾"}</Text>
+            </Pressable>
+            {showRemoved ? removed.map((p) => (
+              <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderColor: t.rule }}>
+                <Avatar name={p.name} />
+                <Text style={{ flex: 1, fontSize: FONT.body, color: t.muted }} numberOfLines={1}>{p.name}</Text>
+                <Pressable onPress={async () => { try { await restoreParty(p.id); await onRefresh(); } catch { /* shown on next refresh */ } }} accessibilityRole="button" testID={`restore-${p.name}`} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+                  <Text style={{ fontSize: FONT.body, fontWeight: "700", color: t.accent }}>{tr("rm.restore")}</Text>
+                </Pressable>
+              </View>
+            )) : null}
+          </View>
+        ) : undefined}
         ListEmptyComponent={<Text style={{ padding: 24, fontSize: FONT.body, color: t.muted, textAlign: "center" }}>{kind === "customer" ? tr("home.empty") : tr("home.emptySup")}</Text>}
         renderItem={({ item }) => {
           const owes = item.balance > 0;
