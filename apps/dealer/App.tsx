@@ -1,4 +1,3 @@
-import { AssistantSetup } from "./src/AssistantSetup";
 import { AddParty } from "./src/AddParty";
 import { BulkParties } from "./src/BulkParties";
 import { Column, PhoneFrame } from "./src/PhoneFrame";
@@ -21,7 +20,6 @@ import { Statement } from "./src/Statement";
 import { Settings } from "./src/Settings";
 import { Reports } from "./src/Reports";
 import { Import } from "./src/Import";
-import { DailyBook } from "./src/DailyBook";
 import { Rickshaws } from "./src/Rickshaws";
 import { TruckLog } from "./src/TruckLog";
 import { Staff } from "./src/Staff";
@@ -62,7 +60,6 @@ type Screen =
   | { name: "items" }
   | { name: "reports" }
   | { name: "import"; party?: PartyRow }
-  | { name: "dailyBook" }
   | { name: "rickshaws" }
   | { name: "truck" }
   | { name: "staff" }
@@ -79,7 +76,7 @@ type Screen =
 function AppInner() {
   const t = useTheme();
   const { scheme } = useThemeMode();
-  const { tr, asstChosen } = useI18n();
+  const { tr } = useI18n();
   const mustSetPw = useMustSetPassword();
   const desktop = useDesktop();
   const [homeKind, setHomeKind] = useState<PartyKind>("customer");
@@ -156,17 +153,15 @@ function AppInner() {
     <View style={{ flex: 1, justifyContent: "center", gap: 14, padding: 24, backgroundColor: t.bg }}><Text style={{ fontSize: 22, fontWeight: "800", color: t.ink }}>{tr("pw.setNew")}</Text><PasswordForm email={session.user.email ?? ""} onDone={() => setMustSetPassword(false)} /></View>
   );
   else if (data && !data.businessId) body = <Onboarding onDone={refresh} />;
-  else if (data && data.businessId && (!data.assistantName || asstChosen === false)) body = <AssistantSetup businessId={data.businessId} onDone={refresh} />;
   else if (screen.name === "reminders" && data)
     body = <Reminders businessId={data.businessId} business={data.business} parties={data.parties.filter((p) => p.kind === "customer")} only={screen.only}
       onClose={async () => { await refresh(); setScreen(screen.only ? { name: "ledger", party: screen.only } : { name: "parties" }); }} />;
   else if (screen.name === "sync" && data) body = <SyncIssues parties={data.parties} onBack={() => setScreen({ name: "parties" })} />;
-  else if (screen.name === "import" && data) body = <Import onDailyBook={() => setScreen({ name: "dailyBook" })} businessId={data.businessId} parties={data.parties} initialParty={screen.party ? fresh(screen.party) : undefined} onClose={() => setScreen(screen.party ? { name: "ledger", party: screen.party } : { name: "reports" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
-  else if (screen.name === "dailyBook" && data) body = <DailyBook businessId={data.businessId} parties={data.parties} onClose={() => setScreen({ name: "parties" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
+  else if (screen.name === "import" && data) body = <Import businessId={data.businessId} parties={data.parties} initialParty={screen.party ? fresh(screen.party) : undefined} onClose={() => setScreen(screen.party ? { name: "ledger", party: screen.party } : { name: "reports" })} onDone={() => { refresh(); setRev((n) => n + 1); }} />;
   else if (screen.name === "rickshaws" && data) body = <Rickshaws businessId={data.businessId} parties={data.parties} voice={voiceForm} onFormOpen={setFormHint} onClose={() => setScreen({ name: "parties" })} />;
   else if (screen.name === "truck" && data) body = <TruckLog businessId={data.businessId} business={data.business} parties={data.parties} voice={voiceForm} onFormOpen={setFormHint} onClose={() => setScreen({ name: "parties" })} />;
   else if (screen.name === "staff" && data) body = <Staff businessId={data.businessId} business={data.business} onClose={() => setScreen({ name: "parties" })} />;
-  else if (screen.name === "reports") body = <Reports key={rev} onImport={() => setScreen({ name: "import" })} onGo={(k) => setScreen(k === "book" ? { name: "dailyBook" } : k === "truck" ? { name: "truck" } : k === "staff" ? { name: "staff" } : { name: "rickshaws" })} />;
+  else if (screen.name === "reports") body = <Reports key={rev} onImport={() => setScreen({ name: "import" })} onGo={(k) => setScreen(k === "truck" ? { name: "truck" } : k === "staff" ? { name: "staff" } : { name: "rickshaws" })} />;
   else if (screen.name === "settings") body = <Settings onBack={() => setScreen({ name: "parties" })} businessId={data?.businessId ?? ""} tagline={data?.tagline ?? ""} profile={data?.profile} business={data?.business ?? ""} assistantName={data?.assistantName ?? ""} onSaved={refresh} handsFree={handsFree} onHandsFree={changeHandsFree} />;
   else if (screen.name === "statement")
     body = <Statement party={fresh(screen.party)!} onBack={() => setScreen({ name: "ledger", party: screen.party })} />;
@@ -193,10 +188,10 @@ function AppInner() {
       onDone={async (id) => { await refresh(); const p = (await loadParties()).parties.find((x) => x.id === id); setScreen(p ? { name: "ledger", party: p } : { name: "parties" }); }} />;
   else if (screen.name === "bulkParties" && data)
     body = <BulkParties businessId={data.businessId} kind={screen.kind} existing={data.parties.map((p) => p.name)} onCancel={async () => { await refresh(); setScreen({ name: "parties" }); }} onDone={refresh} />;
-  else body = <PartyList kind={homeKind} onKind={setHomeKind} data={data} err={err} onRefresh={refresh} onOpen={(p) => setScreen({ name: "ledger", party: p })} onAdd={() => setScreen({ name: "add" })} onAddParty={(k) => setScreen({ name: "addParty", kind: k })} onBulk={(k) => setScreen({ name: "bulkParties", kind: k })} onReport={() => setScreen({ name: "reports" })} onSettings={() => setScreen({ name: "settings" })} onGo={(k) => setScreen(k === "book" ? { name: "dailyBook" } : k === "truck" ? { name: "truck" } : k === "staff" ? { name: "staff" } : { name: "rickshaws" })} />;
+  else body = <PartyList kind={homeKind} onKind={setHomeKind} data={data} err={err} onRefresh={refresh} onOpen={(p) => setScreen({ name: "ledger", party: p })} onAdd={() => setScreen({ name: "add" })} onAddParty={(k) => setScreen({ name: "addParty", kind: k })} onBulk={(k) => setScreen({ name: "bulkParties", kind: k })} onSettings={() => setScreen({ name: "settings" })} onGo={(k) => setScreen(k === "truck" ? { name: "truck" } : k === "staff" ? { name: "staff" } : { name: "rickshaws" })} />;
 
   // ───── Munim, the assistant, available on every screen ─────
-  const ready = !!(session && data?.businessId && data.assistantName && asstChosen !== false);
+  const ready = !!(session && data?.businessId && data.assistantName);
   setAssistantNameNow(data?.assistantName ?? "");
   const currentPartyId = screen.name === "ledger" || screen.name === "statement" || screen.name === "partyEdit" || screen.name === "detail" || (screen.name === "add" && screen.party) ? (screen as { party?: PartyRow }).party?.id : undefined;
   const { asst } = useI18n();
@@ -211,7 +206,7 @@ function AppInner() {
     if (a.kind === "goto") {
       const s: VoiceScreen = a.screen;
       if (s === "customers" || s === "suppliers") { setHomeKind(s === "suppliers" ? "supplier" : "customer"); setScreen({ name: "parties" }); }
-      else setScreen(s === "reports" ? { name: "reports" } : s === "items" ? { name: "items" } : s === "reminders" ? { name: "reminders" } : s === "settings" ? { name: "settings" } : s === "book" ? { name: "dailyBook" } : s === "rickshaws" ? { name: "rickshaws" } : s === "truck" ? { name: "truck" } : s === "staff" ? { name: "staff" } : { name: "parties" });
+      else setScreen(s === "reports" ? { name: "reports" } : s === "items" ? { name: "items" } : s === "reminders" ? { name: "reminders" } : s === "settings" ? { name: "settings" } : s === "rickshaws" ? { name: "rickshaws" } : s === "truck" ? { name: "truck" } : s === "staff" ? { name: "staff" } : { name: "parties" });
       return;
     }
     if (a.kind === "form") { setVoiceForm({ id: Date.now(), form: a.form, text: a.text }); setScreen(a.form === "truckTrip" ? { name: "truck" } : { name: "rickshaws" }); return; }
@@ -226,17 +221,17 @@ function AppInner() {
   const screenParty = (screen as { party?: PartyRow }).party;
   useEffect(() => { if (screenParty?.kind) setHomeKind(screenParty.kind); }, [screenParty?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const navActive: NavKey | null = inPane ? (homeKind === "supplier" ? "suppliers" : "customers")
-    : screen.name === "dailyBook" ? "book" : screen.name === "rickshaws" ? "rickshaws" : screen.name === "truck" ? "truck" : screen.name === "staff" ? "staff" : screen.name === "items" ? "items" : screen.name === "reports" ? "reports" : screen.name === "reminders" ? "reminders" : screen.name === "settings" ? "settings" : null;
+    : screen.name === "rickshaws" ? "rickshaws" : screen.name === "truck" ? "truck" : screen.name === "staff" ? "staff" : screen.name === "items" ? "items" : screen.name === "reports" ? "reports" : screen.name === "reminders" ? "reminders" : screen.name === "settings" ? "settings" : null;
   const goNav = (k: NavKey) => {
     if (k === "customers" || k === "suppliers") { setHomeKind(k === "suppliers" ? "supplier" : "customer"); setScreen({ name: "parties" }); }
-    else setScreen(k === "book" ? { name: "dailyBook" } : k === "rickshaws" ? { name: "rickshaws" } : k === "truck" ? { name: "truck" } : k === "staff" ? { name: "staff" } : k === "items" ? { name: "items" } : k === "reports" ? { name: "reports" } : k === "reminders" ? { name: "reminders" } : { name: "settings" });
+    else setScreen(k === "rickshaws" ? { name: "rickshaws" } : k === "truck" ? { name: "truck" } : k === "staff" ? { name: "staff" } : k === "items" ? { name: "items" } : k === "reports" ? { name: "reports" } : k === "reminders" ? { name: "reminders" } : { name: "settings" });
   };
   const listPane = shellOn ? (
     <View style={{ width: LIST_W, backgroundColor: t.bg, borderRightWidth: 1, borderColor: t.rule }} testID="list-pane">
       <PartyList compact kind={homeKind} onKind={setHomeKind} selectedId={screenParty?.id} data={data} err={err} onRefresh={refresh}
         onOpen={(p) => setScreen({ name: "ledger", party: p })} onAdd={() => setScreen({ name: "add" })}
         onAddParty={(k) => setScreen({ name: "addParty", kind: k })} onBulk={(k) => setScreen({ name: "bulkParties", kind: k })}
-        onReport={() => setScreen({ name: "reports" })} onSettings={() => setScreen({ name: "settings" })} />
+        onSettings={() => setScreen({ name: "settings" })} />
     </View>
   ) : null;
   const placeholder = (

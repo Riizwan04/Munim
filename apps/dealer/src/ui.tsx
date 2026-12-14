@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, TextInput, View, type TextInputProps } from "react-native";
+import { useI18n } from "./i18n";
 import { FONT, HEAD, useTheme } from "./theme";
 
 export function Chip({ label, on, onPress, small }: { label: string; on?: boolean; onPress: () => void; small?: boolean }) {
@@ -47,3 +48,13 @@ export function Section({ title, children }: { title: string; children: ReactNod
 export const Row = ({ children, wrap = true }: { children: ReactNode; wrap?: boolean }) => (
   <View style={{ flexDirection: "row", gap: 8, rowGap: 8, flexWrap: wrap ? "wrap" : "nowrap" }}>{children}</View>
 );
+
+/** A slim search box for a list. */
+export function SearchBox({ value, onChange, nativeID }: { value: string; onChange: (v: string) => void; nativeID?: string }) {
+  const t = useTheme();
+  const { tr } = useI18n();
+  return (
+    <TextInput value={value} onChangeText={onChange} nativeID={nativeID} testID={nativeID} placeholder={tr("common.search")} placeholderTextColor={t.muted} autoCapitalize="none"
+      style={{ minHeight: 48, borderRadius: 12, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface, paddingHorizontal: 14, fontSize: FONT.body, color: t.fg }} />
+  );
+}

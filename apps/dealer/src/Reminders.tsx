@@ -8,6 +8,7 @@ import { useI18n } from "./i18n";
 import { fe } from "./errors";
 import { FONT, useTheme, HEAD } from "./theme";
 import { Btn, Chip, Row } from "./ui";
+import { FilterButton, SortFilterSheet } from "./SortFilter";
 
 const daysAgo = (ts: string | undefined, tr: (k: any, v?: any) => string) => {
   if (!ts) return tr("rem.never");
@@ -29,14 +30,17 @@ export function Reminders({ businessId, business, parties, only, onClose }: {
   const [chosen, setChosen] = useState<string[]>(only ? [only.id] : []);
   const [sending, setSending] = useState(!!only);
   const [log, setLog] = useState<Record<string, string>>({});
-  const [sort, setSort] = useState<"balance" | "overdue">("overdue");
+  const [sort, setSort] = useState<"overdue" | "balance" | "lowest" | null>(null); // null = names A to Z
+  const [sheet, setSheet] = useState(false);
   const [q, setQ] = useState("");
   useEffect(() => { loadReminderLog().then(setLog); }, []);
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     const rows = parties.filter((p) => p.balance > 0 && (!s || p.name.toLowerCase().includes(s) || p.nicknames.some((n) => n.toLowerCase().includes(s))));
-    return rows.sort(sort === "balance" ? (a, b) => b.balance - a.balance : (a, b) => (b.overdueDays ?? -1) - (a.overdueDays ?? -1));
+    const byName = (a: PartyRow, b: PartyRow) => a.name.localeCompare(b.name);
+    const cmp = sort === "overdue" ? (a: PartyRow, b: PartyRow) => (b.overdueDays ?? -1) - (a.overdueDays ?? -1) : sort === "balance" ? (a: PartyRow, b: PartyRow) => b.balance - a.balance : sort === "lowest" ? (a: PartyRow, b: PartyRow) => a.balance - b.balance : byName;
+    return rows.sort((a, b) => cmp(a, b) || byName(a, b));
   }, [parties, sort, q]);
 
   if (sending) {
@@ -50,14 +54,14 @@ export function Reminders({ businessId, business, parties, only, onClose }: {
       <View style={{ padding: 16, gap: 6, borderBottomWidth: 2, borderColor: t.ink }}>
         <Text style={{ fontFamily: HEAD, fontSize: FONT.title, color: t.ink }}>{tr("rem.title")}</Text>
       </View>
-      <View style={{ flexDirection: "row", gap: 8, padding: 10, flexWrap: "wrap", alignItems: "center" }}>
-        <Chip label={tr("rem.oldest")} on={sort === "overdue"} onPress={() => setSort("overdue")} />
-        <Chip label={tr("rem.highest")} on={sort === "balance"} onPress={() => setSort("balance")} />
-      </View>
-      <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>
+      <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingVertical: 10, alignItems: "center" }}>
         <TextInput nativeID="rem-search" value={q} onChangeText={setQ} placeholder={tr("common.search")} placeholderTextColor={t.muted}
-          style={{ borderWidth: 2, borderColor: t.line, backgroundColor: t.surface, color: t.fg, borderRadius: 10, paddingHorizontal: 12, minHeight: 48, fontSize: FONT.body }} />
+          style={{ flex: 1, borderWidth: 2, borderColor: t.line, backgroundColor: t.surface, color: t.fg, borderRadius: 10, paddingHorizontal: 12, minHeight: 48, fontSize: FONT.body }} />
+        <FilterButton active={sort !== null} onPress={() => setSheet(true)} />
       </View>
+      <SortFilterSheet open={sheet} onClose={() => setSheet(false)}
+        sorts={[{ key: "overdue", label: tr("sf2.oldest") }, { key: "balance", label: tr("sf2.highest") }, { key: "lowest", label: tr("sf2.lowest") }]}
+        sort={sort} onSort={(k) => setSort(k as typeof sort)} onReset={() => setSort(null)} />
       <FlatList data={list} keyExtractor={(p) => p.id} extraData={chosen}
         ListEmptyComponent={<Text style={{ padding: 24, fontSize: FONT.body, color: t.muted }}>{tr("rem.nobody")}</Text>}
         renderItem={({ item }) => {

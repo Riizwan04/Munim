@@ -15,6 +15,10 @@ describe("statement period", () => {
     expect(resolvePeriod("30", "2026-12-11")).toEqual({ from: "2026-11-11", to: "2026-12-11" });
     expect(resolvePeriod("all", "2026-12-11")).toEqual({ to: "2026-12-11" });
   });
+  it("last 7 days", () => {
+    expect(resolvePeriod("7", "2026-12-11")).toEqual({ from: "2026-12-04", to: "2026-12-11" });
+    expect(resolvePeriod("7", "2027-01-03")).toEqual({ from: "2026-12-27", to: "2027-01-03" });
+  });
   it("custom from–to", () => {
     expect(resolvePeriod("custom", "2026-12-11", { from: "2026-10-01", to: "2026-10-31" })).toEqual({ from: "2026-10-01", to: "2026-10-31" });
     expect(resolvePeriod("custom", "2026-12-11", { from: "2026-10-01", to: "" })).toEqual({ from: "2026-10-01", to: "2026-12-11" });

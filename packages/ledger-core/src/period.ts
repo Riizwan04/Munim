@@ -1,5 +1,5 @@
 /** Statement periods: "This week" (since Monday), "This month", "Last 30 days", "All time", or a custom From–To. Dates are YYYY-MM-DD. */
-export type PeriodKind = "week" | "month" | "30" | "all" | "custom";
+export type PeriodKind = "week" | "7" | "month" | "30" | "all" | "custom";
 export interface Period { from?: string; to: string; error?: "badDate" | "order" }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -14,6 +14,7 @@ export function isRealDate(s: string): boolean {
 export function resolvePeriod(kind: PeriodKind, today: string, custom?: { from: string; to: string }): Period {
   const t = parse(today);
   if (kind === "week") { const back = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - back); return { from: fmt(t), to: today }; }
+  if (kind === "7") { t.setUTCDate(t.getUTCDate() - 7); return { from: fmt(t), to: today }; }
   if (kind === "month") return { from: `${today.slice(0, 7)}-01`, to: today };
   if (kind === "30") { t.setUTCDate(t.getUTCDate() - 30); return { from: fmt(t), to: today }; }
   if (kind === "all") return { to: today };

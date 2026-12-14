@@ -1,3 +1,4 @@
+import { FilterButton, SortFilterSheet } from "./SortFilter";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, TextInput, View } from "react-native";
 import type { PartyKind } from "@munim/ledger-core";
@@ -13,23 +14,24 @@ export const monogram = (name: string) => {
   return ((w[0]?.[0] ?? "M") + (w.length > 1 ? w[1][0] : "")).toUpperCase();
 };
 
-type Sort = "balance" | "name" | "oldest";
+type Sort = "balance" | "lowest" | "oldest" | null; // null = names A to Z
 type Filter = "all" | "pending";
 
 /**
  * Home, the way a khata app does it: what you'll give and what you'll get at the top, tabs for Customers and Suppliers,
  * search, sort and filter, one row per party, and Add / Bulk upload at the bottom.
  */
-export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSettings, onRefresh, onReport, onGo, kind, onKind, compact, selectedId }: {
+export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSettings, onRefresh, onGo, kind, onKind, compact, selectedId }: {
   kind: PartyKind; onKind: (k: PartyKind) => void; /** desktop: the business and tabs live in the sidebar */ compact?: boolean; selectedId?: string;
   data: Overview | null; err: string; onOpen: (p: PartyRow) => void; onAdd: () => void; onAddParty: (k: PartyKind) => void; onBulk: (k: PartyKind) => void;
-  onSettings: () => void; onRefresh: () => Promise<void>; onReport: () => void;
-  /** phone: shortcuts to the other sections (the desktop sidebar has them) */ onGo?: (k: "book" | "rickshaws" | "truck" | "staff") => void;
+  onSettings: () => void; onRefresh: () => Promise<void>;
+  /** phone: shortcuts to the other sections (the desktop sidebar has them) */ onGo?: (k: "rickshaws" | "truck" | "staff") => void;
 }) {
   const t = useTheme();
   const { tr } = useI18n();
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<Sort>("balance");
+  const [sort, setSort] = useState<Sort>(null);
+  const [sheet, setSheet] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [refreshing, setRefreshing] = useState(false);
   const counts = useMemo(() => ({ customer: data?.parties.filter((p) => p.kind === "customer").length ?? 0, supplier: data?.parties.filter((p) => p.kind === "supplier").length ?? 0 }), [data]);
@@ -38,16 +40,15 @@ export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSett
     const needle = q.trim().toLowerCase();
     let l = data.parties.filter((p) => p.kind === kind && (!needle || p.name.toLowerCase().includes(needle) || p.phone.includes(needle)));
     if (filter === "pending") l = l.filter((p) => p.balance !== 0);
-    return [...l].sort(sort === "name" ? (a, b) => a.name.localeCompare(b.name) : sort === "oldest" ? (a, b) => (b.overdueDays ?? -1) - (a.overdueDays ?? -1) : (a, b) => b.balance - a.balance);
+    const byName = (a: PartyRow, b: PartyRow) => a.name.localeCompare(b.name);
+    // lowest = smallest amount first, people with nothing due go last
+    const key = (p: PartyRow) => (p.balance === 0 ? Number.MAX_SAFE_INTEGER : p.balance);
+    const cmp = sort === "oldest" ? (a: PartyRow, b: PartyRow) => (b.overdueDays ?? -1) - (a.overdueDays ?? -1) : sort === "balance" ? (a: PartyRow, b: PartyRow) => b.balance - a.balance : sort === "lowest" ? (a: PartyRow, b: PartyRow) => key(a) - key(b) : byName;
+    return [...l].sort((a, b) => cmp(a, b) || byName(a, b));
   }, [data, kind, q, sort, filter]);
   if (err) return <Text style={{ color: t.due, padding: 24, fontSize: FONT.body }}>{err}</Text>;
   if (!data) return <ActivityIndicator style={{ flex: 1 }} />;
 
-  const chip = (label: string, on: boolean, onPress: () => void, id?: string) => (
-    <Pressable key={label} onPress={onPress} accessibilityRole="button" testID={id} style={{ minHeight: 36, paddingHorizontal: 12, justifyContent: "center", borderRadius: 18, borderWidth: 1.5, borderColor: on ? t.accent : t.line, backgroundColor: on ? t.accent : t.surface }}>
-      <Text style={{ fontSize: FONT.small - 1, fontWeight: "700", color: on ? t.accentFg : t.fg }}>{label}</Text>
-    </Pressable>
-  );
   const tab = (k: PartyKind, label: string) => (
     <Pressable key={k} onPress={() => onKind(k)} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} testID={`tab-${k}`} style={{ flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, borderBottomWidth: 3, borderColor: kind === k ? t.accent : "transparent" }}>
       <Text style={{ fontSize: FONT.body, fontWeight: "700", color: kind === k ? t.accent : t.muted }}>{label}</Text>
@@ -85,18 +86,14 @@ export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSett
           <Pressable onPress={onAdd} accessibilityRole="button" testID="add-entry" style={{ minHeight: 40, paddingHorizontal: 14, justifyContent: "center", borderRadius: 10, backgroundColor: t.accent }}>
             <Text style={{ fontFamily: HEAD, fontSize: FONT.small, color: t.accentFg }}>{tr("home.entry")}</Text>
           </Pressable>
-        ) : (
-          <Pressable onPress={onReport} accessibilityRole="button" style={{ minHeight: 40, paddingHorizontal: 12, justifyContent: "center", borderRadius: 10, borderWidth: 1.5, borderColor: t.accent }}>
-            <Text style={{ fontSize: FONT.small - 1, fontWeight: "800", color: t.accent }}>{tr("home.report")}</Text>
-          </Pressable>
-        )}
+        ) : null}
       </View>
 
       {compact ? null : <View style={{ flexDirection: "row", backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.rule }}>{tab("customer", tr("side.customers"))}{tab("supplier", tr("side.suppliers"))}</View>}
 
       {compact || !onGo ? null : (
         <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 12 }} testID="shortcuts">
-          {([["book", "📒", tr("db.tile")], ["rickshaws", "🛺", tr("rk.title")], ["truck", "🚛", tr("tk.title")], ["staff", "👷", tr("sf.title")]] as const).map(([k, icon, label]) => (
+          {([["rickshaws", "🛺", tr("rk.title")], ["truck", "🚛", tr("tk.title")], ["staff", "👷", tr("sf.title")]] as const).map(([k, icon, label]) => (
             <Pressable key={k} onPress={() => onGo(k)} accessibilityRole="button" accessibilityLabel={label} testID={`go-${k}`}
               style={{ flex: 1, minHeight: 64, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1.5, borderColor: t.line, alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 2 }}>
               <Text style={{ fontSize: 22 }}>{icon}</Text>
@@ -106,17 +103,15 @@ export function PartyList({ data, err, onOpen, onAdd, onAddParty, onBulk, onSett
         </View>
       )}
 
-      {/* search, filter, sort */}
-      <View style={{ padding: 12, gap: 8 }}>
+      {/* search + one sort/filter button */}
+      <View style={{ padding: 12, flexDirection: "row", gap: 8, alignItems: "center" }}>
         <TextInput value={q} onChangeText={setQ} placeholder={tr("home.search")} placeholderTextColor={t.muted} nativeID="party-search"
-          style={{ minHeight: 48, borderRadius: 12, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface, paddingHorizontal: 14, fontSize: FONT.body, color: t.fg }} />
-        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-          {chip(tr("home.fPending"), filter === "pending", () => setFilter(filter === "pending" ? "all" : "pending"))}
-          {chip(tr("home.sortBalance"), sort === "balance", () => setSort("balance"))}
-          {chip(tr("home.sortName"), sort === "name", () => setSort("name"))}
-          {kind === "customer" ? chip(tr("home.sortOverdue"), sort === "oldest", () => setSort("oldest")) : null}
-        </View>
+          style={{ flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface, paddingHorizontal: 14, fontSize: FONT.body, color: t.fg }} />
+        <FilterButton active={filter === "pending" || sort !== null} onPress={() => setSheet(true)} />
       </View>
+      <SortFilterSheet open={sheet} onClose={() => setSheet(false)} filter={{ label: tr("home.fPending"), on: filter === "pending", toggle: () => setFilter(filter === "pending" ? "all" : "pending") }}
+        sorts={[...(kind === "customer" ? [{ key: "oldest", label: tr("sf2.oldest") }] : []), { key: "balance", label: tr("sf2.highest") }, { key: "lowest", label: tr("sf2.lowest") }]}
+        sort={sort} onSort={(k) => setSort(k as Sort)} onReset={() => { setSort(null); setFilter("all"); }} />
 
       <FlatList
         data={list}

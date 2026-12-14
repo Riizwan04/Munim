@@ -23,7 +23,7 @@ export function Login() {
   const [wait, setWait] = useState(0); // seconds before "send again"
   const input = { borderWidth: 2, borderColor: t.line, backgroundColor: t.surface, color: t.fg, borderRadius: 10, padding: 14, fontSize: FONT.body } as const;
   useEffect(() => { if (wait <= 0) return; const id = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(id); }, [wait]);
-  const reset = (m: Mode) => { setMode(m); setStep("creds"); setErr(""); setInfo(""); setCode(""); };
+  const reset = (m: Mode, clear = false) => { setMode(m); setStep("creds"); setErr(""); setInfo(""); setCode(""); if (clear) { setEmail(""); setPassword(""); } }; // switching between Log in / Create account / Forgot password starts with empty boxes
 
   async function send() {
     if (mode === "signup") await resendSignupCode(email); else await sendCode(email); setStep("code"); setCode(""); setWait(30); setInfo(tr("login.codeSent"));
@@ -86,8 +86,8 @@ export function Login() {
       {err ? <Text style={{ color: t.due, fontSize: FONT.small }}>{err}</Text> : null}
       {info ? <Text style={{ color: t.paid, fontSize: FONT.small, fontWeight: "600" }}>{info}</Text> : null}
       {btn(mode === "signup" ? tr("login.signup") : mode === "forgot" ? tr("login.sendCode") : tr("login.button"), go, busy)}
-      {mode === "login" ? <Pressable onPress={() => reset("forgot")} accessibilityRole="button" testID="forgot" style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ color: t.accent, fontSize: FONT.body, fontWeight: "600" }}>{tr("login.forgot")}</Text></Pressable> : null}
-      <Pressable onPress={() => reset(mode === "login" ? "signup" : "login")} accessibilityRole="button" style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}>
+      {mode === "login" ? <Pressable onPress={() => reset("forgot", true)} accessibilityRole="button" testID="forgot" style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}><Text style={{ color: t.accent, fontSize: FONT.body, fontWeight: "600" }}>{tr("login.forgot")}</Text></Pressable> : null}
+      <Pressable onPress={() => reset(mode === "login" ? "signup" : "login", true)} accessibilityRole="button" style={{ minHeight: 48, alignItems: "center", justifyContent: "center" }}>
         <Text style={{ color: t.accent, fontSize: FONT.body, fontWeight: "600" }}>{mode === "login" ? tr("login.create") : tr("login.haveAccount")}</Text>
       </Pressable>
     </View>

@@ -10,7 +10,7 @@ import { fe } from "./errors";
 import { Avatar } from "./Logo";
 import { sendWhatsApp, sharePdf, shareText } from "./share";
 import { FONT, HEAD, useTheme } from "./theme";
-import { Btn, Chip, Field, Row, Section } from "./ui";
+import { Btn, Chip, Field, Row, SearchBox, Section } from "./ui";
 import { DateField } from "./DateField";
 
 type V = { v: "list" } | { v: "add"; edit?: StaffRow } | { v: "person"; id: string } | { v: "att"; id: string } | { v: "adv"; id: string } | { v: "settle"; id: string } | { v: "slip"; id: string; slip: Settlement };
@@ -25,6 +25,7 @@ export function Staff({ businessId, business, onClose }: { businessId: string; b
   const t = useTheme();
   const { tr, trn, ui } = useI18n();
   const [view, setView] = useState<V>({ v: "list" });
+  const [q, setQ] = useState("");
   const [staff, setStaff] = useState<StaffRow[] | null>(null);
   const [err, setErr] = useState("");
   const [ym, setYm] = useState(localToday().slice(0, 7));
@@ -59,7 +60,8 @@ export function Staff({ businessId, business, onClose }: { businessId: string; b
                 <View style={{ flex: 1, padding: 14, borderRadius: 14, backgroundColor: t.hero }}><Text style={{ fontSize: 13, color: t.heroFg, opacity: 0.85 }}>{tr("sf.owe")}</Text><Text style={{ fontFamily: HEAD, fontSize: 26, color: t.heroFg }}>{rupee(owe)}</Text></View>
               </View>
               {live.length === 0 ? <Text style={{ fontSize: FONT.body, color: t.muted, textAlign: "center", paddingVertical: 24 }}>{tr("sf.none")}</Text> : null}
-              {live.map((s) => { const b = balText(advanceOutstanding(s)); return (
+              {live.length > 3 ? <SearchBox value={q} onChange={setQ} nativeID="staff-search" /> : null}
+              {live.filter((s) => !q.trim() || `${s.name} ${s.role ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())).map((s) => { const b = balText(advanceOutstanding(s)); return (
                 <Pressable key={s.id} onPress={() => goPerson(s.id)} accessibilityRole="button" testID={`staff-${s.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: t.rule }}>
                   <Avatar name={s.name} />
                   <View style={{ flex: 1 }}><Text style={{ fontSize: FONT.body + 1, fontWeight: "700", color: t.ink }} numberOfLines={1}>{s.name}</Text><Text style={{ fontSize: FONT.small, color: t.muted }}>{[s.role, tr("sf.perDay", { w: Math.round(s.dailyWage / 100) })].filter(Boolean).join(" · ")}</Text></View>

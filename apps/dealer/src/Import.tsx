@@ -24,7 +24,7 @@ const KINDS = ["sale", "payment", "charge", "discount", "return"] as const;
  * Import a handwritten khata page: pick the party, add the extracted data (photo scan or pasted), check it against the
  * page's own written balances, fix anything highlighted, then import. Nothing is saved until the dealer taps Import.
  */
-export function Import({ businessId, parties, onClose, onDone, initialParty, onDailyBook }: { businessId: string; parties: PartyRow[]; onClose: () => void; onDone: () => void; initialParty?: PartyRow; onDailyBook?: () => void }) {
+export function Import({ businessId, parties, onClose, onDone, initialParty }: { businessId: string; parties: PartyRow[]; onClose: () => void; onDone: () => void; initialParty?: PartyRow }) {
   const t = useTheme();
   const { tr } = useI18n();
   const [step, setStep] = useState<Step>("hub");

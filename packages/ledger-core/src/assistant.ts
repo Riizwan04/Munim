@@ -13,7 +13,7 @@ import type { PartyRef } from "./understand";
  * are always the owner's tap. A language model can later replace the reading of the sentence without changing any of this.
  */
 /** Every screen the voice can open. */
-export type VoiceScreen = "reports" | "items" | "reminders" | "settings" | "parties" | "customers" | "suppliers" | "book" | "rickshaws" | "truck" | "staff";
+export type VoiceScreen = "reports" | "items" | "reminders" | "settings" | "parties" | "customers" | "suppliers" | "rickshaws" | "truck" | "staff";
 /** Forms the voice can prepare (open and fill in; the owner reads and taps Save). */
 export type FormKind = "truckTrip" | "rickshawTrip" | "rickshawPay";
 export interface AssistCtx {
@@ -135,8 +135,6 @@ const STMTW = S(["statement", "statements", "stmt", "hisab", "hisaab", "hisabkit
 const TRIPW = S(["trip", "trips", "fera", "phera", "feras", "pheras", "chakkar", "ट्रिप", "फेरा", "फेरे", "फेरी", "फेऱ्या", "चक्कर", "ट्रिपा"]);
 const RICKW = S(["rickshaw", "rickshaws", "rikshaw", "rikshaws", "riksha", "rickshawwala", "rickshawwale", "auto", "रिक्शा", "रिक्शे", "रिक्शावाला", "रिक्षा", "रिक्षावाला", "ऑटो", "रिक्षे", "रिक्षाची", "रिक्षाचा", "रिक्षाचे", "रिक्षांची", "रिक्शों"]);
 const TRUCKW = S(["truck", "trucks", "ट्रक", "ट्रॅक", "ट्रकचा", "ट्रकची", "ट्रकचे", "ट्रकका"]);
-const BOOKW = S(["book", "daybook", "dailybook", "diary", "बुक", "डेलीबुक", "डायरी", "रोजनिशी"]);
-const DAILYW = S(["daily", "day", "roz", "rojana", "डेली", "रोज", "रोजचा", "दैनिक"]);
 const PAYV = S(["paid", "pay", "payment", "diya", "diye", "de", "dena", "bhugtan", "दिया", "दिए", "दिये", "भुगतान", "पेमेंट", "दिले", "दिली"]);
 const ENTRYW = S(["entry", "entries", "transaction", "transactions", "lenden", "lendein", "एंट्री", "एन्ट्री", "एंट्रीज", "लेनदेन", "नोंद", "नोंदी"]);
 const SCREENS: [Set<string>, VoiceScreen][] = [
@@ -194,7 +192,6 @@ export function routeCommand(text: string, ctx: AssistCtx): Command | null {
   if (named && anyOf(toks, STMTW) && !digitsIn && (anyOf(toks, OPENV) || (!hasQ && toks.length <= 4))) return { kind: "statement", partyId: named.id };
   // screens: "reports kholo", "suppliers list", "daily book", "open rickshaws"
   if (!named && !anyOf(toks, OWE) && !anyOf(toks, MOST) && !anyOf(toks, TOTALW) && (anyOf(toks, OPENV) || anyOf(toks, LISTW) || toks.length <= 3)) {
-    if (anyOf(toks, BOOKW) && (anyOf(toks, DAILYW) || toks.length <= 2)) return { kind: "goto", screen: "book" };
     for (const [set, screen] of SCREENS) if (anyOf(toks, set)) return { kind: "goto", screen };
   }
   // suppliers: "how much do we owe suppliers", "which supplier do we owe the most"

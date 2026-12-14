@@ -6,7 +6,7 @@ import { loadMaterialsFull, saveMaterial, type MaterialFull } from "./data";
 import { useI18n } from "./i18n";
 import { fe } from "./errors";
 import { FONT, useTheme, HEAD } from "./theme";
-import { Btn, Chip, Field, Row, Section } from "./ui";
+import { Btn, Chip, Field, Row, SearchBox, Section } from "./ui";
 
 /** Items master (FR-13): brands are separate items under a category; each item lists the units it is sold in. */
 export function Items({ businessId }: { businessId: string }) {
@@ -15,6 +15,7 @@ export function Items({ businessId }: { businessId: string }) {
   const [items, setItems] = useState<MaterialFull[] | null>(null);
   const [edit, setEdit] = useState<{ id?: string; name: string; category: string; units: string[]; local: string } | null>(null);
   const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
   const [moreCat, setMoreCat] = useState(false); const [moreUnit, setMoreUnit] = useState(false);
   const load = useCallback(() => loadMaterialsFull().then(setItems).catch((e) => setErr(fe(e))), []);
   useEffect(() => { load(); }, [load]);
@@ -64,7 +65,8 @@ export function Items({ businessId }: { businessId: string }) {
           <Text style={{ fontSize: FONT.body, color: t.accentFg, fontWeight: "700" }}>{tr("it.new")}</Text>
         </Pressable>
       </View>
-      <FlatList data={items} keyExtractor={(i) => i.id}
+      <View style={{ padding: 10 }}><SearchBox value={q} onChange={setQ} nativeID="item-search" /></View>
+      <FlatList data={q.trim() ? items.filter((i) => [i.name, i.category ?? "", ...i.localNames].some((x) => x.toLowerCase().includes(q.trim().toLowerCase()))) : items} keyExtractor={(i) => i.id}
         ListEmptyComponent={<Text style={{ padding: 24, fontSize: FONT.body, color: t.muted }}>{tr("it.empty")}</Text>}
         renderItem={({ item }) => (
           <Pressable onPress={() => setEdit({ id: item.id, name: item.name, category: item.category ?? "", units: item.units, local: item.localNames.join(", ") })}

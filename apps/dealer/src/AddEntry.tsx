@@ -15,6 +15,7 @@ import { useI18n, type Key } from "./i18n";
 import { FONT, useTheme, HEAD } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
 import { DateField } from "./DateField";
+import { Avatar } from "./Logo";
 
 /** What can be entered: customers (you'll get) and suppliers (you'll give) each have their own kinds of entry. */
 const TYPES_FOR: Record<PartyKind, EntryType[]> = { customer: ["sale", "payment", "charge", "discount"], supplier: ["purchase", "payment_out", "charge", "discount"] };
@@ -167,26 +168,33 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
         )}
 
         {!review ? (<>
-          <Section title={tr("add.party")}>
-            {!editingId && !initialParty ? <Row><Chip label={tr("side.customers")} on={side === "customer"} onPress={() => setSide("customer")} /><Chip label={tr("side.suppliers")} on={side === "supplier"} onPress={() => setSide("supplier")} /></Row> : null}
-            <Row>
-              {partyList.filter((p) => p.kind === side).map((p) => <Chip key={p.id} label={p.name} on={party?.id === p.id} onPress={() => { if (!editingId) { setParty(p); setSiteId(null); setType(p.kind === "supplier" ? "purchase" : "sale"); } }} />)}
-              {!editingId && <Chip label={tr("add.newParty")} onPress={() => (online ? setNewParty({ name: "", phone: "" }) : setErr(tr("offline.newPartyOffline")))} />}
-            </Row>
-            {newParty && (
-              <View style={{ gap: 8 }}>
-                <Row wrap={false}><Field label={tr("add.name")} nativeID="np-name" value={newParty.name} onChangeText={(v) => setNewParty({ ...newParty, name: v })} />
-                  <Field label={tr("add.phone")} nativeID="np-phone" keyboardType="phone-pad" value={newParty.phone} onChangeText={(v) => setNewParty({ ...newParty, phone: v })} /></Row>
-                <Row><Btn label={tr("add.createParty")} disabled={!newParty.name.trim() || (side === "customer" && newParty.phone.trim().length < 8)} onPress={async () => {
-                  try {
-                    const id = await createParty(businessId, newParty.name.trim(), newParty.phone.trim(), side);
-                    const p: PartyRow = { id, name: newParty.name.trim(), phone: newParty.phone.trim(), opening: 0, balance: 0, creditLimit: null, nicknames: [], language: "hi", overdueDays: null, kind: side, extraLabels: [], extraOnStatement: false };
-                    setPartyList([...partyList, p]); setParty(p); setNewParty(null);
-                  } catch (e: any) { setErr(fe(e)); }
-                }} /><Btn kind="ghost" label={tr("common.nevermind")} onPress={() => setNewParty(null)} /></Row>
-              </View>
-            )}
-          </Section>
+          {(initialParty || editingId) && party ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1.5, borderColor: t.line }} testID="entry-party">
+              <Avatar name={party.name} />
+              <Text style={{ flex: 1, fontSize: FONT.body + 2, fontWeight: "800", color: t.ink }} numberOfLines={1}>{party.name}</Text>
+            </View>
+          ) : (
+            <Section title={tr("add.party")}>
+              {!editingId && !initialParty ? <Row><Chip label={tr("side.customers")} on={side === "customer"} onPress={() => setSide("customer")} /><Chip label={tr("side.suppliers")} on={side === "supplier"} onPress={() => setSide("supplier")} /></Row> : null}
+              <Row>
+                {partyList.filter((p) => p.kind === side).map((p) => <Chip key={p.id} label={p.name} on={party?.id === p.id} onPress={() => { if (!editingId) { setParty(p); setSiteId(null); setType(p.kind === "supplier" ? "purchase" : "sale"); } }} />)}
+                {!editingId && <Chip label={tr("add.newParty")} onPress={() => (online ? setNewParty({ name: "", phone: "" }) : setErr(tr("offline.newPartyOffline")))} />}
+              </Row>
+              {newParty && (
+                <View style={{ gap: 8 }}>
+                  <Row wrap={false}><Field label={tr("add.name")} nativeID="np-name" value={newParty.name} onChangeText={(v) => setNewParty({ ...newParty, name: v })} />
+                    <Field label={tr("add.phone")} nativeID="np-phone" keyboardType="phone-pad" value={newParty.phone} onChangeText={(v) => setNewParty({ ...newParty, phone: v })} /></Row>
+                  <Row><Btn label={tr("add.createParty")} disabled={!newParty.name.trim() || (side === "customer" && newParty.phone.trim().length < 8)} onPress={async () => {
+                    try {
+                      const id = await createParty(businessId, newParty.name.trim(), newParty.phone.trim(), side);
+                      const p: PartyRow = { id, name: newParty.name.trim(), phone: newParty.phone.trim(), opening: 0, balance: 0, creditLimit: null, nicknames: [], language: "hi", overdueDays: null, kind: side, extraLabels: [], extraOnStatement: false };
+                      setPartyList([...partyList, p]); setParty(p); setNewParty(null);
+                    } catch (e: any) { setErr(fe(e)); }
+                  }} /><Btn kind="ghost" label={tr("common.nevermind")} onPress={() => setNewParty(null)} /></Row>
+                </View>
+              )}
+            </Section>
+          )}
 
           {party && (<>
             <Section title={tr("add.what")}>

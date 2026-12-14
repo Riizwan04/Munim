@@ -10,9 +10,9 @@ import { fe } from "./errors";
 import { extractForm } from "./voice/forms";
 import { FONT, HEAD, useTheme } from "./theme";
 import { Btn, Chip, Field, Row, Section } from "./ui";
+import { ALL_TIME, DateRangeSheet, FilterButton, rangeDates, type DateRange } from "./SortFilter";
 import { DateField } from "./DateField";
 
-type Period = "week" | "month" | "all";
 const num = (s: string) => Number(s.replace(/,/g, "")) || 0;
 const dm = (d: string) => d.slice(8, 10) + "-" + d.slice(5, 7);
 const trim = (n: number) => String(Math.round(n * 1000) / 1000);
@@ -29,7 +29,8 @@ export function TruckLog({ businessId, business, parties, onClose, voice, onForm
   const [view, setView] = useState<{ v: "log" } | { v: "add" } | { v: "edit"; trip: TruckTrip }>({ v: "log" });
   const [trips, setTrips] = useState<TruckTrip[] | null>(null);
   const [err, setErr] = useState("");
-  const [period, setPeriod] = useState<Period>("month");
+  const [dr, setDr] = useState<DateRange>(ALL_TIME);
+  const [sheet, setSheet] = useState(false);
   const reload = useCallback(async () => { try { setTrips(await loadTruckTrips()); setErr(""); } catch (e: any) { setErr(fe(e)); } }, []);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => onLive(() => { void reload(); }), [reload]);
@@ -43,8 +44,9 @@ export function TruckLog({ businessId, business, parties, onClose, voice, onForm
   }, [voice]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onFormOpen?.(view.v === "add" ? "truckTrip" : undefined); return () => onFormOpen?.(undefined); }, [view.v]); // eslint-disable-line react-hooks/exhaustive-deps
   const today = localToday();
-  const range = period === "week" ? { from: weekStart(today), to: today } : period === "month" ? { from: monthStart(today), to: today } : { to: today };
-  const sum = useMemo(() => truckSummary(trips ?? [], range), [trips, period]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rd = rangeDates(dr);
+  const range = rd.error ? { to: today } : { from: rd.from, to: rd.to };
+  const sum = useMemo(() => truckSummary(trips ?? [], range), [trips, dr]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = (trips ?? []).filter((x) => x.status === "active" && (!range.from || x.date >= range.from) && x.date <= range.to).reverse();
   const head = (back: () => void) => (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14, borderBottomWidth: 2, borderColor: t.ink }}>
@@ -66,8 +68,11 @@ export function TruckLog({ businessId, business, parties, onClose, voice, onForm
         {err ? <Text style={{ color: t.due }}>{err}</Text> : null}
         {!trips ? <ActivityIndicator /> : (
           <>
-            <Row wrap={false}><Btn label={tr("tk.add")} onPress={() => setView({ v: "add" })} /></Row>
-            <Row>{(["week", "month", "all"] as const).map((p) => <Chip key={p} label={tr(`rk.${p}` as Key)} on={period === p} onPress={() => setPeriod(p)} />)}</Row>
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+              <View style={{ flex: 1 }}><Btn label={tr("tk.add")} onPress={() => setView({ v: "add" })} /></View>
+              <FilterButton active={dr.kind !== "all" && !rd.error} onPress={() => setSheet(true)} testID="truck-filter" />
+            </View>
+            <DateRangeSheet open={sheet} onClose={() => setSheet(false)} value={dr} onChange={setDr} />
             <View style={{ padding: 12, gap: 6, borderRadius: 12, borderWidth: 1.5, borderColor: t.line, backgroundColor: t.surface }} testID="truck-summary">
               <Text style={{ fontSize: FONT.body, color: t.fg }}>{trn("tk.tripsN", sum.trips)}{sum.byUnit.length ? " · " + sum.byUnit.map((u) => `${trim(u.quantity)} ${u.unit}`).join(", ") : ""}</Text>
               {sum.byCement.length > 1 ? sum.byCement.map((c) => <Text key={c.type + c.unit} style={{ fontSize: FONT.small, color: t.muted }}>{c.type}: {trim(c.quantity)} {c.unit}</Text>) : null}

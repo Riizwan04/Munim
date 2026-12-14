@@ -4,7 +4,7 @@ import { Logo } from "./Logo";
 import { SIDEBAR_W } from "./layout";
 import { FONT, HEAD, useTheme } from "./theme";
 
-export type NavKey = "customers" | "suppliers" | "book" | "rickshaws" | "truck" | "staff" | "items" | "reports" | "reminders" | "settings";
+export type NavKey = "customers" | "suppliers" | "rickshaws" | "truck" | "staff" | "items" | "reports" | "reminders" | "settings";
 
 /** The desktop sidebar: the business, the few sections of the app, and the assistant. */
 export function Sidebar({ business, tagline, active, counts, assistantName, onNav, onTalk }: {
@@ -38,7 +38,6 @@ export function Sidebar({ business, tagline, active, counts, assistantName, onNa
         <Text style={{ fontSize: 11.5, fontWeight: "800", letterSpacing: 1.2, color: t.heroFg, opacity: 0.5, paddingHorizontal: 14, paddingVertical: 6 }}>{tr("nav.ledger")}</Text>
         {item("customers", "👥", tr("side.customers"), counts.customers)}
         {item("suppliers", "🚚", tr("side.suppliers"), counts.suppliers)}
-        {item("book", "📒", tr("db.tile"))}
         {item("rickshaws", "🛺", tr("rk.title"))}
         {item("truck", "🚛", tr("tk.title"))}
         {item("staff", "👷", tr("sf.title"))}

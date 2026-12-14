@@ -11,7 +11,7 @@ import { fe } from "./errors";
 import { extractForm } from "./voice/forms";
 import { Avatar } from "./Logo";
 import { FONT, HEAD, useTheme } from "./theme";
-import { Btn, Chip, Field, Row, Section } from "./ui";
+import { Btn, Chip, Field, Row, SearchBox, Section } from "./ui";
 import { DateField } from "./DateField";
 
 type View_ = { v: "list" } | { v: "addDriver" } | { v: "driver"; id: string } | { v: "trips"; id: string } | { v: "pay"; id: string } | { v: "edit"; id: string; trip: DriverTrip };
@@ -25,6 +25,7 @@ export function Rickshaws({ businessId, parties, onClose, voice, onFormOpen }: {
   const t = useTheme();
   const { tr } = useI18n();
   const [view, setView] = useState<View_>({ v: "list" });
+  const [q, setQ] = useState("");
   const [drivers, setDrivers] = useState<DriverRow[] | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -72,7 +73,8 @@ export function Rickshaws({ businessId, parties, onClose, voice, onFormOpen }: {
                 <Text style={{ fontFamily: HEAD, fontSize: 32, color: t.heroFg }} testID="rk-total">{rupee(total)}</Text>
               </View>
               {drivers.length === 0 ? <Text style={{ fontSize: FONT.body, color: t.muted, textAlign: "center", paddingVertical: 24 }}>{tr("rk.none")}</Text> : null}
-              {drivers.map((d) => (
+              {drivers.length > 3 ? <SearchBox value={q} onChange={setQ} nativeID="driver-search" /> : null}
+              {drivers.filter((d) => !q.trim() || d.name.toLowerCase().includes(q.trim().toLowerCase())).map((d) => (
                 <Pressable key={d.id} onPress={() => { if (voiced) { setPrefill(voiced); setView({ v: voiced.form === "rickshawTrip" ? "trips" : "pay", id: d.id }); setVoiced(null); } else setView({ v: "driver", id: d.id }); }} accessibilityRole="button" testID={`driver-${d.name}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: t.rule }}>
                   <Avatar name={d.name} />
                   <Text style={{ flex: 1, fontSize: FONT.body + 1, fontWeight: "700", color: t.ink }} numberOfLines={1}>{d.name}</Text>

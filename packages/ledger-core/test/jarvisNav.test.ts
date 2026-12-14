@@ -14,7 +14,7 @@ const r = (t: string, c: Partial<AssistCtx> = {}) => routeCommand(t, { ...ctx, .
 describe("Jarvis opens every screen", () => {
   it.each([
     ["open suppliers list", "suppliers"], ["suppliers kholo", "suppliers"], ["सप्लायर की लिस्ट खोलो", "suppliers"],
-    ["open customers", "customers"], ["open daily book", "book"], ["daily book kholo", "book"], ["डेली बुक खोलो", "book"],
+    ["open customers", "customers"],
     ["open rickshaws", "rickshaws"], ["रिक्शा खोलो", "rickshaws"], ["open own truck", "truck"], ["truck dikhao", "truck"],
     ["open reports", "reports"], ["items dikhao", "items"], ["open settings", "settings"], ["open reminders", "reminders"], ["go home", "parties"],
   ])("%s → %s", (text, screen) => { expect(r(text)).toEqual({ kind: "goto", screen }); });

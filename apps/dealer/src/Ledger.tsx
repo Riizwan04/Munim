@@ -6,6 +6,7 @@ import { useI18n } from "./i18n";
 import { fe } from "./errors";
 import { FONT, HEAD, useTheme } from "./theme";
 import { Avatar } from "./Logo";
+import { ALL_TIME, DateRangeSheet, FilterButton, rangeDates, type DateRange } from "./SortFilter";
 
 // Notebook layout (Layout A): Date | Item | Qty | Rate | Amount | Site — same as the paper khata, plus Rate.
 // Fits a phone with no sideways scroll: Item takes the leftover width; the site shows as a small line under the item.
@@ -17,8 +18,12 @@ export function Ledger({ party, onBack, onAdd, onOpen, onEditParty, onStatement,
   const itemLabel = (it: string) => (it === "@balance" ? tr("row.balance") : it === "@total" ? tr("row.total") : it.startsWith("@mode:") ? tr(`mode.${it.slice(6)}` as never) : it === "@charge" ? tr("row.charge") : it === "@discount" ? tr("row.discount") : it === "@return" ? tr("row.return") : it);
   const [rows, setRows] = useState<LedgerRow[] | null>(null);
   const [err, setErr] = useState("");
-  useEffect(() => { loadLedger(party).then(setRows).catch((e) => setErr(fe(e))); }, [party]);
-  const total = rows?.[rows.length - 1]?.amount ?? party.balance;
+  const [range, setRange] = useState<DateRange>(ALL_TIME);
+  const [sheet, setSheet] = useState(false);
+  const dates = rangeDates(range);
+  const filtered = range.kind !== "all" && !dates.error;
+  useEffect(() => { loadLedger(party, filtered ? { from: dates.from, to: dates.to } : undefined).then(setRows).catch((e) => setErr(fe(e))); }, [party, filtered, dates.from, dates.to]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = filtered ? party.balance : rows?.[rows.length - 1]?.amount ?? party.balance;
   const cell = (w: number | undefined, right = false) => ({ ...(w ? { width: w } : { flex: 1, minWidth: 0 }),  paddingHorizontal: 5, paddingVertical: 11, justifyContent: "center" as const, alignItems: right ? ("flex-end" as const) : ("flex-start" as const) });
   const txt = (color: string, bold = false, size: number = FONT.body) => ({ color, fontSize: size, fontWeight: bold ? ("700" as const) : ("400" as const), fontVariant: ["tabular-nums" as const] });
   return (
@@ -50,10 +55,12 @@ export function Ledger({ party, onBack, onAdd, onOpen, onEditParty, onStatement,
             <Text style={{ fontSize: FONT.small, color: t.accent, fontWeight: "700" }}>{tr("ledger.statement")}</Text>
           </Pressable>
         )}
+        <FilterButton active={filtered} onPress={() => setSheet(true)} testID="ledger-filter" />
         <Pressable onPress={onAdd} accessibilityRole="button" style={{ flex: 1, minHeight: 46, justifyContent: "center", alignItems: "center", borderRadius: 23, backgroundColor: t.accent }}>
           <Text style={{ fontFamily: HEAD, fontSize: FONT.small, color: t.accentFg }}>{tr("home.entry")}</Text>
         </Pressable>
       </View>
+      <DateRangeSheet open={sheet} onClose={() => setSheet(false)} value={range} onChange={setRange} />
       {err ? <Text style={{ color: t.due, padding: 16 }}>{err}</Text> : !rows ? <ActivityIndicator style={{ marginTop: 40 }} /> : (
         <ScrollView contentContainerStyle={{ padding: 12 , paddingBottom: 96 }}>
           <View style={{ backgroundColor: t.surface, borderRadius: 14, overflow: "hidden", borderWidth: 1, borderColor: t.line }}>
