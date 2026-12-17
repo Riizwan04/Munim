@@ -26,7 +26,7 @@ export const mr: Record<Key, string> = {
   "add.name": "नाव", "add.phone": "फोन", "add.createParty": "पार्टी तयार करा", "add.what": "काय झाले?", "add.site": "साइट (ऐच्छिक)",
   "add.newSite": "+ नवी साइट", "add.siteName": "साइटचे नाव", "add.item": "माल {n}", "add.changeItem": "माल बदला", "add.qty": "प्रमाण",
   "add.qtyUnit": "प्रमाण ({unit})", "add.rate": "भाव प्रति {unit} (₹) *", "add.unit": "युनिट", "add.lastRate": "मागच्या वेळी ₹{rate} होता ({date}). तोच लावायचा?",
-  "add.addItem": "+ आणखी माल", "add.amount": "रक्कम", "add.amountField": "रक्कम (₹)", "add.date": "तारीख", "add.reason": "बदलाचे कारण (आवश्यक)",
+  "add.addItem": "+ आणखी माल", "add.amount": "रक्कम", "add.amountField": "रक्कम (₹)", "add.date": "तारीख", "add.reason": "बदलाचे कारण (ऐच्छिक)",
   "add.reasonPh": "उदा. 50 नाही, 40 गोणी होत्या", "add.review": "पाहा आणि सेव्ह करा ›",
   "issue.date": "तारीख बरोबर नाही", "issue.items": "किमान एक माल जोडा", "issue.item": "माल {n}: माल निवडा",
   "issue.unit": "माल {n}: युनिट निवडा", "issue.qty": "माल {n}: प्रमाण लिहा", "issue.rate": "माल {n}: भाव लिहा",

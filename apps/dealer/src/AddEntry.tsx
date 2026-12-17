@@ -132,7 +132,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
     if (!draft?.payload) return;
     setBusy(true); setErr("");
     try {
-      if (editingId) { await editEntry(editingId, draft.payload, reason.trim()); void notifyParty(draft.payload.party_id, "edited"); } // edits need the server
+      if (editingId) { await editEntry(editingId, draft.payload, reason.trim() || "Edited"); void notifyParty(draft.payload.party_id, "edited"); } // edits need the server
       else {
         // New entries go to the phone's outbox first (safe even with no signal), then upload.
         const item = await enqueueEntry(draft.payload);
@@ -144,8 +144,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
     } catch (e: any) { setErr(fe(e)); setBusy(false); }
   }
 
-  const needReason = !!editingId && reason.trim() === "";
-  const title = editingId ? tr("add.editTitle") : tr("add.title");
+    const title = editingId ? tr("add.editTitle") : tr("add.title");
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -285,7 +284,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
             {touched && draft && draft.issues.length > 0 && (
               <View style={{ gap: 2 }}>{draft.issues.map((is, k) => <Text key={k} style={{ color: t.due, fontSize: FONT.small }}>• {tr(`issue.${is.code}` as Key, { n: is.line ?? 0 })}</Text>)}</View>
             )}
-            <Row wrap={false}><Btn label={tr("add.review")} disabled={!draft?.payload || needReason} onPress={() => setReview(true)} />{onSkip && <Btn kind="ghost" label={tr("common.skip")} onPress={onSkip} />}</Row>
+            <Row wrap={false}><Btn label={tr("add.review")} disabled={!draft?.payload} onPress={() => setReview(true)} />{onSkip && <Btn kind="ghost" label={tr("common.skip")} onPress={onSkip} />}</Row>
           </>)}
         </>) : (
           // ───────── Review: read-back before saving (FR-25, FR-40) ─────────
@@ -303,7 +302,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
               <Text style={{ fontFamily: HEAD, fontSize: FONT.big, color: preview!.after > 0 ? t.due : t.paid }}>{ta("rv.newBalance", { v: rupee(preview!.after) })}</Text>
             </View>
             {warnings.map((w) => <Text key={w} style={{ color: t.due, fontSize: FONT.body, fontWeight: "600" }}>⚠ {w}</Text>)}
-            {editingId && <Text style={{ color: t.muted, fontSize: FONT.small }}>{ta("rv.reason", { r: reason })}</Text>}
+            {editingId && reason.trim() ? <Text style={{ color: t.muted, fontSize: FONT.small }}>{ta("rv.reason", { r: reason })}</Text> : null}
             {busy ? <ActivityIndicator /> : (
               <Row wrap={false}>
                 <Btn label={ta("rv.save")} onPress={save} />

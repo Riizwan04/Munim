@@ -31,7 +31,7 @@ export const en = {
   "add.name": "Name", "add.phone": "Phone", "add.createParty": "Create party", "add.what": "What happened?", "add.site": "Site (optional)",
   "add.newSite": "+ New site", "add.siteName": "Site name", "add.item": "Item {n}", "add.changeItem": "Change item", "add.qty": "Quantity",
   "add.qtyUnit": "Quantity ({unit})", "add.rate": "Rate per {unit} (₹) *", "add.unit": "unit", "add.lastRate": "Last time it was ₹{rate} ({date}). Use the same?",
-  "add.addItem": "+ Add item", "add.amount": "Amount", "add.amountField": "Amount (₹)", "add.date": "Date", "add.reason": "Reason for change (required)",
+  "add.addItem": "+ Add item", "add.amount": "Amount", "add.amountField": "Amount (₹)", "add.date": "Date", "add.reason": "Reason for change (optional)",
   "add.reasonPh": "e.g. it was 40 bags, not 50", "add.review": "Review and save ›",
   "issue.date": "The date is not valid", "issue.items": "Add at least one item", "issue.item": "Item {n}: choose the item",
   "issue.unit": "Item {n}: choose a unit", "issue.qty": "Item {n}: enter the quantity", "issue.rate": "Item {n}: enter the rate",
