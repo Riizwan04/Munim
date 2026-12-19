@@ -207,6 +207,13 @@ export const saveMaterial = async (businessId: string, m: { id?: string; name: s
   if (m.id) must(await supabase.from("materials").update(row).eq("id", m.id).select("id"));
   else must(await supabase.from("materials").insert({ ...row, business_id: businessId }).select("id"));
 };
+/** Lets an item be sold in one more unit (e.g. sand by the truck) without opening the Items screen. */
+export const addMaterialUnit = async (id: string, unit: string) => {
+  const cur = must(await supabase.from("materials").select("units").eq("id", id).single()).units as string[];
+  const u = normalizeUnit(unit);
+  if (!cur.includes(u)) must(await supabase.from("materials").update({ units: [...cur, u] }).eq("id", id).select("id"));
+  return u;
+};
 /** "Purana baaki": the balance a customer already had before the app. Money in paise. */
 export const setOpeningBalance = async (partyId: string, paise: number) => { must(await supabase.from("parties").update({ opening_balance: paise }).eq("id", partyId).select("id")); };
 export const updateParty = async (id: string, v: { name: string; phone: string; nicknames: string[]; creditLimit: number | null; opening: number; language: string; extraLabels: string[]; extraOnStatement: boolean }) => {

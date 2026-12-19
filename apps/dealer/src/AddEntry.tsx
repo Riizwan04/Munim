@@ -4,8 +4,9 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-nati
 import {
   buildDraft, creditLimitWarning, entryEffect, HAS_LINES, partyBalance, rateLooksUnusual, suggestRate,
   type DraftLine, type Entry, type EntryType, type MaterialRef, type PartyKind, type PaymentMode, type Question, type ResolvedEntry,
+  COMMON_UNITS,
 } from "@munim/ledger-core";
-import { createParty, createSite, editEntry, loadEntry, loadMaterials, loadPartyContext, saveEntry, type PartyRow } from "./data";
+import { addMaterialUnit, createParty, createSite, editEntry, loadEntry, loadMaterials, loadPartyContext, saveEntry, type PartyRow } from "./data";
 import { localToday } from "./dates";
 import { rupee } from "./money";
 import { fe } from "./errors";
@@ -60,6 +61,7 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
   const [date, setDate] = useState(today());
   const [extra, setExtra] = useState<Record<string, string>>({});
   const [lines, setLines] = useState<DraftLine[]>([blank()]);
+  const [unitMore, setUnitMore] = useState<number | null>(null); // which line shows the "other unit" choices
   const [pick, setPick] = useState<number | null>(0); // which line's item picker is open
   const [amount, setAmount] = useState("");
   const [mode, setMode] = useState<PaymentMode | null>(null);
@@ -248,7 +250,15 @@ export function AddEntry({ businessId, parties, initialParty, editingId, onDone,
                   ) : (
                     <Pressable onPress={() => setPick(i)}><Text style={{ color: t.accent, fontSize: FONT.small }}>{tr("add.changeItem")}</Text></Pressable>
                   )}
-                  {m && m.units.length > 1 && <Row>{m.units.map((u) => <Chip key={u} label={u} on={l.unit === u} onPress={() => upd(i, { unit: u })} />)}</Row>}
+                  {m && (
+                    <>
+                      <Row>
+                        {m.units.length > 1 || unitMore === i ? m.units.map((u) => <Chip key={u} label={u} on={l.unit === u} onPress={() => upd(i, { unit: u })} />) : null}
+                        <Chip label={unitMore === i ? "−" : "+"} onPress={() => setUnitMore(unitMore === i ? null : i)} />
+                      </Row>
+                      {unitMore === i ? <Row>{COMMON_UNITS.filter((u) => !m.units.includes(u)).map((u) => <Chip small key={u} label={u} onPress={async () => { try { const nu = await addMaterialUnit(m.id, u); setMaterials(await loadMaterials()); upd(i, { unit: nu }); setUnitMore(null); } catch (e: any) { setErr(fe(e)); } }} />)}</Row> : null}
+                    </>
+                  )}
                   {m && (
                     <>
                       <Row wrap={false}>
